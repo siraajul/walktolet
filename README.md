@@ -152,7 +152,7 @@ scripts/
 npm test
 ```
 
-43 tests over validation, geospatial maths and alert matching. They pin
+46 tests over validation, geospatial maths and alert matching. They pin
 defects found on-device rather than restating the implementation — the rent
 check that accepted `৳27/mo`, the contact check that let 15 digits through, and
 the rule that a family watcher should still hear about flats open to either
