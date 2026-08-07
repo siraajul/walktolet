@@ -15,6 +15,7 @@ import {
   matchesAlert,
   notificationKey,
 } from '@/lib/alerts';
+import { listenForAuthLinks } from '@/lib/auth-callback';
 import { type Listing, listingFromRow } from '@/lib/listings';
 import { notifyNow } from '@/lib/notify';
 import { readJson, writeJson } from '@/lib/storage';
@@ -278,6 +279,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     boot();
 
+    // A confirmation or magic link opens the app with the session in the URL.
+    const stopLinkListener = listenForAuthLinks();
+
     const { data: subscription } = supabase.auth.onAuthStateChange(async (_event, session) => {
       const user = session?.user;
 
@@ -292,6 +296,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      stopLinkListener();
       subscription.subscription.unsubscribe();
     };
     // Deliberately once: refresh and loadProfile are stable, and re-subscribing
@@ -339,7 +344,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { data, error: failure } = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { data: { name: name.trim() } },
+      options: {
+        data: { name: name.trim() },
+        emailRedirectTo: 'walktolet://auth-callback',
+      },
     });
 
     if (failure) return { ok: false, error: failure.message };
