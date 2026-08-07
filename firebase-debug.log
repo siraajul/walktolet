@@ -1,0 +1,21 @@
+[debug] [2026-08-07T17:49:35.711Z] ----------------------------------------------------------------------
+[debug] [2026-08-07T17:49:35.712Z] Command:       /Users/sirajul/.volta/tools/image/node/22.23.1/bin/node /Users/sirajul/Desktop/WalkToLet/node_modules/.bin/firebase appdistribution:distribute android/app/build/outputs/apk/release/app-release.apk --app 1:239999243766:android:9d33ec9df0e28d448063d7 --groups internal --release-notes-file distribution/release-notes.txt
+[debug] [2026-08-07T17:49:35.713Z] CLI Version:   15.26.0
+[debug] [2026-08-07T17:49:35.713Z] Platform:      darwin
+[debug] [2026-08-07T17:49:35.713Z] Node Version:  v22.23.1
+[debug] [2026-08-07T17:49:35.713Z] Detected Agent: claude-code_2-1-224_agent
+[debug] [2026-08-07T17:49:35.713Z] Time:          Fri Aug 07 2026 23:49:35 GMT+0600 (Bangladesh Standard Time)
+[debug] [2026-08-07T17:49:35.713Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-08-07T17:49:35.719Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-08-07T17:49:35.719Z] > authorizing via signed-in user (siraajulislamparvez@gmail.com)
+[info] i  uploading binary... 
+[debug] [2026-08-07T17:49:35.726Z] Checked if tokens are valid: false, expires at: 1786107687931
+[debug] [2026-08-07T17:49:35.726Z] Checked if tokens are valid: false, expires at: 1786107687931
+[debug] [2026-08-07T17:49:35.726Z] > refreshing access token with scopes: []
+[debug] [2026-08-07T17:49:35.727Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-08-07T17:49:35.727Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-08-07T17:49:36.024Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-08-07T17:49:36.024Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-08-07T17:49:36.040Z] >>> [apiv2][query] POST https://firebaseappdistribution.googleapis.com/upload/v1/projects/239999243766/apps/1:239999243766:android:9d33ec9df0e28d448063d7/releases:upload [none]
+[debug] [2026-08-07T17:49:36.040Z] >>> [apiv2][body] POST https://firebaseappdistribution.googleapis.com/upload/v1/projects/239999243766/apps/1:239999243766:android:9d33ec9df0e28d448063d7/releases:upload [stream]
