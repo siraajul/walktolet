@@ -16,5 +16,12 @@
   // and gitignored, so there is no IntelliSense worth the false errors.
   "java.import.gradle.enabled": false,
   "java.configuration.updateBuildConfiguration": "disabled",
-  "java.import.exclusions": ["**/node_modules/**", "**/build/**", "**/.expo/**"]
+  "java.import.exclusions": ["**/node_modules/**", "**/build/**", "**/.expo/**"],
+
+  // If Gradle import is ever switched back on, it must use the wrapper. Left to
+  // its own bundled Gradle the extension picks 8.9 and then reports that the
+  // project needs 8.13 — advice that would downgrade a build already running
+  // 9.3.1 to satisfy a version the build never asked for.
+  "java.import.gradle.wrapper.enabled": true,
+  "gradle.nestedProjects": false
 }
