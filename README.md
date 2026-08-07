@@ -1,56 +1,189 @@
-# Welcome to your Expo app 👋
+# WalkToLet
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**The To-Let sign, on a map.**
 
-## Get started
+In Dhaka you find a flat by walking. You pace a neighbourhood reading handwritten
+"To-Let" signs taped to building gates, phone the number, and hope it hasn't
+already gone. The online alternatives are text-search classifieds: you filter by
+area name and read a list. Neither answers the question a person standing on a
+road in Dhanmondi actually has — *which building on this street has a flat free
+right now?*
 
-1. Install dependencies
+WalkToLet pins every listing to the gate it belongs to, and lets a tenant watch
+an area so the next flat that opens finds them.
 
-   ```bash
-   npm install
-   ```
+<p align="center">
+  <img src="docs/screenshots/map-dark.png" width="24%" alt="Map with clustered price pins over Dhaka" />
+  <img src="docs/screenshots/listing.png" width="24%" alt="Listing detail with move-in cost breakdown" />
+  <img src="docs/screenshots/account.png" width="24%" alt="Account screen with alerts and settings" />
+  <img src="docs/screenshots/onboarding.png" width="24%" alt="Onboarding" />
+</p>
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## What it does
 
-In the output, you'll find options to open the app in a
+**For renters**
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- **Map-first search** — price-pill markers over OpenStreetMap, clustered at
+  wide zooms, with bilingual Bengali/English labels.
+- **Nearby** — what's free within walking distance of where you're standing,
+  distance-sorted, updating live as you walk.
+- **Area alerts** — watch an area with a radius, rent ceiling, bedroom minimum
+  and tenant type; get notified the moment a matching flat is posted.
+- **Real cost up front** — advance months, service charge, and the total needed
+  on move-in day. Filter for `Advance ≤ 1 month` and `No broker`.
+- **Walk me there** — hands off to Google Maps for directions.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+**For owners**
 
-## Get a fresh project
+- **Pin your building** — move the map under a crosshair and drop the pin on the
+  gate. No address typing.
+- **Multi-flat buildings** — a landlord owns a building, not a flat, so units
+  nest under one pin and "add another flat" keeps the location.
+- **Keep it honest** — listings carry a freshness stamp, go stale after 21 days,
+  and prompt you to reconfirm or mark rented.
 
-When you're ready, run:
+---
+
+## Why it's built this way
+
+Most of the interesting decisions were forced by Dhaka rather than by taste.
+
+**Owners drop their own pin.** Dhaka addresses ("House 32, Road 11, Block C")
+geocode to road level at best. That's not precise enough to tell a walking user
+which gate to knock on, so coordinates come from a person standing at the
+building — GPS plus a manual nudge beats any geocoder here.
+
+**OpenStreetMap for display, Google for directions.** MapLibre renders OSM
+vector tiles with no API key and no per-load billing, and OSM already labels
+Dhaka in both Bengali and English. Google keeps the routing, because that's the
+traffic data people trust. Map style follows the system theme — a bright map
+under dark chrome reads as a rendering bug.
+
+**Advance is a first-class field.** It's routinely 3–6 months despite the
+Premises Rent Control Act capping it at one, and it decides whether a tenant can
+move at all. Classifieds bury it in a phone call; here it's filterable.
+
+**Local-first, backend-ready.** Everything persists on device through a single
+store module. Screens call actions and never touch storage, so swapping in a
+server changes one file rather than every screen.
+
+---
+
+## Getting started
+
+**Requirements**
+
+| | |
+| --- | --- |
+| Node | 22+ |
+| JDK | **17–21** — see below |
+| Xcode | 26+ for iOS |
+| Android SDK | with an emulator or a device |
+
+> **JDK matters.** AGP 8.x supports JDK 17–21. On JDK 24+ the CMake configure
+> tasks fail with *"A restricted method in java.lang.System has been called"*,
+> because JDK 25 flipped `--illegal-native-access` to `deny`. Pin Gradle to a
+> supported JDK in `~/.gradle/gradle.properties` — outside the project, since
+> `expo prebuild` regenerates `android/`:
+>
+> ```properties
+> org.gradle.java.home=/path/to/jdk-21
+> ```
+
+**Run it**
 
 ```bash
-npm run reset-project
+npm install
+npm run android     # or: npm run ios
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Both are **development builds**, not Expo Go — the app uses native modules
+(MapLibre, notifications, location) that Expo Go doesn't ship. After the first
+build, `npm start` is enough.
 
-### Other setup steps
+---
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Scripts
 
-## Learn more
+| Script | What it does |
+| --- | --- |
+| `npm start` | Metro for the dev client |
+| `npm run android` / `ios` | Build and install a dev build |
+| `npm test` | Jest suite |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run build:android` | Release AAB |
+| `npm run build:android:apk-arm64` | Release APK, arm64 only (~58 MB) |
+| `npm run distribute:android:apk` | Upload to Firebase App Distribution |
 
-To learn more about developing your project with Expo, look at the following resources:
+---
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Project structure
 
-## Join the community
+```
+src/
+  app/                  Expo Router routes — nothing else lives here
+    (tabs)/             Map · Nearby · Account
+    listing/[id].tsx    Listing detail
+    post.tsx            Pin drop + publish
+  components/           Shared UI
+  constants/design.ts   Design tokens — colours, type, spacing, shadows
+  lib/                  Domain logic, store, persistence
+scripts/
+  generate-assets.mjs   Every icon and splash, from one SVG
+```
 
-Join our community of developers creating universal apps.
+---
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Testing
+
+```bash
+npm test
+```
+
+43 tests over validation, geospatial maths and alert matching. They pin
+defects found on-device rather than restating the implementation — the rent
+check that accepted `৳27/mo`, the contact check that let 15 digits through, and
+the rule that a family watcher should still hear about flats open to either
+type. Freshness uses fake timers so the staleness boundary doesn't depend on
+when the suite runs.
+
+Component and navigation tests are not yet written.
+
+---
+
+## Distribution
+
+Android ships through Firebase App Distribution — see
+[distribution/README.md](distribution/README.md). Two constraints worth knowing
+before you try:
+
+- Distributing an **AAB** requires a linked Google Play account; without one the
+  API returns `PLAY_ACCOUNT_NOT_LINKED`. The arm64 APK path needs no linking.
+- **iOS distribution needs a paid Apple Developer membership** — Firebase
+  requires an ad-hoc IPA with tester UDIDs registered before the build. A free
+  Apple ID can install on your own devices, but the profile expires every
+  7 days.
+
+---
+
+## Status
+
+A working MVP, internally distributed. Honestly:
+
+- **No backend.** All data is device-local — two phones can't see each other's
+  listings. This is the next piece of work, and the store is written as the seam
+  for it.
+- **Alerts are local notifications**, so they fire only for listings created on
+  the same device. The matching logic is deliberately server-portable.
+- **Google sign-in is built but dormant** until OAuth client IDs are configured.
+- **Photos are designed placeholders** — owner uploads aren't implemented.
+
+## Roadmap
+
+- [ ] Supabase backend — PostGIS for viewport and radius queries, auth, storage
+- [ ] Owner photo uploads
+- [ ] Server-side alert matching with push notifications
+- [ ] "Available from" date on listings
+- [ ] Crowd-sourced sign spotting — let passers-by report a To-Let sign they walk past
