@@ -182,8 +182,11 @@ A working MVP, internally distributed. Honestly:
 
 ## Roadmap
 
-- [ ] Supabase backend — PostGIS for viewport and radius queries, auth, storage
-- [ ] Owner photo uploads
+- [ ] Supabase backend — Postgres with PostGIS for viewport and radius queries,
+      auth and row-level security. Schema is written; see
+      [supabase/README.md](supabase/README.md)
+- [ ] Owner photo uploads to Cloudflare R2, presigned by an Edge Function so
+      account-wide R2 keys never reach the app bundle
 - [ ] Server-side alert matching with push notifications
 - [ ] "Available from" date on listings
 - [ ] Crowd-sourced sign spotting — let passers-by report a To-Let sign they walk past

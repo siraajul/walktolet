@@ -1,0 +1,73 @@
+# Backend
+
+Text data in Supabase Postgres. Photos in Cloudflare R2.
+
+## Why the split
+
+Supabase gives us Postgres with PostGIS, which is what the map actually needs —
+"every open listing inside this viewport" and "everything within 2 km of this
+alert" are one indexed query each, not a full scan filtered on the phone.
+Auth and row-level security come from the same place, so a listing's visibility
+rule lives next to the listing.
+
+R2 takes the photos because egress is free. Flat photos are the only heavy
+thing this app serves, every renter scrolls past dozens without contacting
+anyone, and on S3 or Supabase Storage that browsing traffic is billed by the
+gigabyte.
+
+## Uploading a photo
+
+R2 access keys are **account-wide** — there is no per-user R2 credential. Anything
+shipped in the app bundle can be pulled back out of the APK, so the app never
+holds them. Instead:
+
+1. App asks a Supabase Edge Function for an upload URL, sending its Supabase JWT.
+2. The function verifies the JWT, confirms the caller owns the listing, and
+   returns a presigned `PUT` valid for a few minutes, scoped to one object key.
+3. App uploads the bytes straight to R2 — they never pass through Supabase.
+4. App inserts the key into `listing_photos`. RLS checks ownership again.
+
+Reads need no signing: the bucket is served read-only over a public custom
+domain.
+
+R2 has no image transformation, so the app resizes before uploading and writes
+two objects — a display-size image and a thumbnail (`object_key` and
+`thumb_key`). Otherwise a scroll through the list pulls full-resolution
+photographs over a Dhaka mobile connection.
+
+## Configuration
+
+Client (`app.json` → `extra`, safe to ship):
+
+| | |
+| --- | --- |
+| `supabaseUrl` | Project URL |
+| `supabaseAnonKey` | Anon key — public by design; RLS is the actual guard |
+| `r2PublicUrl` | Public read domain for the bucket |
+
+Edge Function secrets (`supabase secrets set`, never in the repo or the bundle):
+
+| | |
+| --- | --- |
+| `R2_ACCOUNT_ID` | Cloudflare account id |
+| `R2_BUCKET` | Bucket name |
+| `R2_ACCESS_KEY_ID` | R2 API token |
+| `R2_SECRET_ACCESS_KEY` | R2 API secret |
+
+## Applying the schema
+
+```bash
+supabase link --project-ref <ref>
+supabase db push
+```
+
+## Known gaps
+
+- **Deleting a listing does not delete its photos from R2.** The database
+  cascade drops the rows; the objects stay and keep costing storage. Needs a
+  cleanup worker reading a deletion queue, or an R2 lifecycle rule over
+  orphaned prefixes.
+- **Alerts fire nothing yet.** `alerts_matching_listing()` finds who should be
+  told; something still has to call it on insert and send a push.
+- **No seed data.** The twelve sample listings live in `src/lib/listings.ts`
+  and have no owner, so they cannot be inserted as-is.
