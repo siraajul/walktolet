@@ -82,11 +82,11 @@ export default function AuthScreen() {
 
         <View style={{ gap: Space.xs }}>
           <Text style={[Type.display, { color: c.text }]}>
-            {mode === 'signUp' ? 'Create owner account' : 'Welcome back'}
+            {mode === 'signUp' ? 'Create your account' : 'Welcome back'}
           </Text>
           <Text style={[Type.body, { color: c.textMuted }]}>
             {mode === 'signUp'
-              ? 'List your flat on the map so renters walking your street can find it.'
+              ? 'Save flats, watch an area for new ones, and list your own — one account does all three.'
               : 'Sign in with the mobile number you registered.'}
           </Text>
         </View>

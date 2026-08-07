@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingPhoto } from '@/components/listing-photo';
+import { SaveButton } from '@/components/save-button';
 import { Radius, Shadow, Space, Type, useTheme } from '@/constants/design';
 import { describeAlert } from '@/lib/alerts';
 import {
@@ -20,7 +21,7 @@ export default function AccountScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { owner, myListings, alerts } = useStore();
+  const { account, myListings, alerts, savedListings } = useStore();
 
   const live = myListings.filter((listing) => listing.status !== 'rented').length;
 
@@ -33,18 +34,23 @@ export default function AccountScreen() {
         paddingBottom: insets.bottom + 110,
         gap: Space.xl,
       }}>
-      {owner ? (
+      {account ? (
         <>
           <ProfileHeader />
-          <StatRow listings={myListings.length} live={live} alerts={alerts.length} />
+          <StatRow saved={savedListings.length} alerts={alerts.length} live={live} />
+          <SavedSection />
+          <AlertsSection />
+          {/* Letting is the second hat, so it sits below what a renter came for. */}
           <PrimaryAction />
           <BuildingsSection />
         </>
       ) : (
-        <SignedOutHeader />
+        <>
+          <SignedOutHeader />
+          <SignedOutPitch />
+        </>
       )}
 
-      <AlertsSection />
       <SettingsSection />
     </ScrollView>
   );
@@ -53,45 +59,41 @@ export default function AccountScreen() {
 /** Identity block: photo when Google supplied one, initial otherwise. */
 function ProfileHeader() {
   const c = useTheme();
-  const { owner } = useStore();
-  if (!owner) return null;
+  const { account: me } = useStore();
+  if (!me) return null;
 
   return (
     <View style={styles.section}>
       <View style={[styles.profile, Shadow.card, { backgroundColor: c.surface }]}>
-        {owner.picture ? (
-          <Image source={{ uri: owner.picture }} style={styles.avatar} contentFit="cover" />
+        {me.picture ? (
+          <Image source={{ uri: me.picture }} style={styles.avatar} contentFit="cover" />
         ) : (
           <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: c.brand }]}>
             <Text style={[Type.title, { color: c.onBrand }]}>
-              {owner.name.slice(0, 1).toUpperCase()}
+              {me.name.slice(0, 1).toUpperCase()}
             </Text>
           </View>
         )}
 
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[Type.title, { color: c.text }]} numberOfLines={1}>
-            {owner.name}
+            {me.name}
           </Text>
           <Text style={[Type.caption, { color: c.textMuted }]} numberOfLines={1}>
-            {owner.email ?? owner.phone ?? 'Owner account'}
+            {me.email ?? me.phone ?? 'WalkToLet account'}
           </Text>
         </View>
 
         <View style={[styles.verified, { backgroundColor: c.brandSoft }]}>
-          <Ionicons
-            name={owner.email ? 'shield-checkmark' : 'call'}
-            size={13}
-            color={c.brandStrong}
-          />
+          <Ionicons name={me.email ? 'shield-checkmark' : 'call'} size={13} color={c.brandStrong} />
           <Text style={[Type.micro, { color: c.brandStrong }]}>
-            {owner.email ? 'GOOGLE' : 'PHONE'}
+            {me.email ? 'GOOGLE' : 'PHONE'}
           </Text>
         </View>
       </View>
 
       {/* Google accounts arrive without a number, but listings need one. */}
-      {!owner.phone ? (
+      {!me.phone ? (
         <View style={[styles.notice, { backgroundColor: c.surfaceSunken }]}>
           <Ionicons name="information-circle-outline" size={17} color={c.textMuted} />
           <Text style={[Type.caption, { color: c.textMuted, flex: 1 }]}>
@@ -103,13 +105,14 @@ function ProfileHeader() {
   );
 }
 
-function StatRow({ listings, live, alerts }: { listings: number; live: number; alerts: number }) {
+function StatRow({ saved, alerts, live }: { saved: number; alerts: number; live: number }) {
   const c = useTheme();
 
+  // Renting is the common case, so the renter's own numbers lead.
   const stats = [
-    { label: 'Listings', value: listings },
-    { label: 'Live now', value: live },
+    { label: 'Saved', value: saved },
     { label: 'Alerts', value: alerts },
+    { label: 'Live listings', value: live },
   ];
 
   return (
@@ -150,6 +153,7 @@ function PrimaryAction() {
   );
 }
 
+/** Leads with what a renter gets, because most people arrive looking, not letting. */
 function SignedOutHeader() {
   const c = useTheme();
   const router = useRouter();
@@ -158,27 +162,100 @@ function SignedOutHeader() {
     <View style={styles.section}>
       <View style={[styles.hero, { backgroundColor: c.brandSoft }]}>
         <View style={[styles.heroMark, { backgroundColor: c.brand }]}>
-          <Ionicons name="home" size={26} color={c.onBrand} />
+          <Ionicons name="star" size={26} color={c.onBrand} />
         </View>
-        <Text style={[Type.title, { color: c.text }]}>Own a flat?</Text>
+        <Text style={[Type.title, { color: c.text }]}>Save flats, get told first</Text>
         <Text style={[Type.body, styles.heroText, { color: c.textMuted }]}>
-          Put your to-let on the map, where people walking your street will actually see it — no
-          broker, no commission.
+          Star the flats worth a second look, and watch an area so the next one that opens finds you
+          — instead of you walking the same roads again.
         </Text>
         <Pressable
           onPress={() => router.push('/auth')}
           style={[styles.heroCta, { backgroundColor: c.brand }]}>
-          <Text style={[Type.label, { color: c.onBrand }]}>Create owner account</Text>
+          <Text style={[Type.label, { color: c.onBrand }]}>Create free account</Text>
         </Pressable>
       </View>
     </View>
   );
 }
 
-/**
- * Alerts belong to the device, not to an owner account — a renter watching an
- * area should never be asked to sign up for anything.
- */
+/** The other half of the same account — you can let a flat and rent one. */
+function SignedOutPitch() {
+  const c = useTheme();
+  const router = useRouter();
+
+  return (
+    <View style={styles.section}>
+      <Pressable
+        onPress={() => router.push('/auth')}
+        style={({ pressed }) => [
+          styles.row,
+          { backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, opacity: pressed ? 0.9 : 1 },
+        ]}>
+        <View style={[styles.rowIcon, { backgroundColor: c.surfaceSunken }]}>
+          <Ionicons name="business" size={18} color={c.textMuted} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[Type.label, { color: c.text }]}>Own a flat?</Text>
+          <Text style={[Type.caption, { color: c.textMuted }]}>
+            The same account puts your to-let on the map — no broker, no commission.
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** Starred flats, so a renter can compare instead of ringing every one. */
+function SavedSection() {
+  const c = useTheme();
+  const router = useRouter();
+  const { savedListings } = useStore();
+
+  return (
+    <View style={[styles.section, { gap: Space.sm }]}>
+      <SectionTitle title="Saved flats" count={savedListings.length} />
+
+      {savedListings.length === 0 ? (
+        <EmptyCard
+          icon="star-outline"
+          text="Nothing saved yet. Tap the star on a flat to keep it here."
+        />
+      ) : null}
+
+      {savedListings.map((listing) => (
+        <Pressable
+          key={listing.id}
+          onPress={() => router.push(`/listing/${listing.id}`)}
+          style={({ pressed }) => [
+            styles.row,
+            Shadow.card,
+            { backgroundColor: c.surface, opacity: pressed ? 0.9 : 1 },
+          ]}>
+          <ListingPhoto listing={listing} style={styles.thumb} iconSize={20} showArea={false} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[Type.price, { color: c.text }]}>{formatRentFull(listing.rent)}</Text>
+            <Text style={[Type.caption, { color: c.textMuted }]} numberOfLines={1}>
+              {listing.area} · {listing.beds} bed
+            </Text>
+            {/* A saved flat is exactly the one you must not cross the city for
+                on spec, so its freshness matters more here than anywhere. */}
+            <Text
+              style={[
+                Type.caption,
+                { color: listing.status === 'rented' || isStale(listing) ? c.danger : c.textMuted },
+              ]}>
+              {listing.status === 'rented' ? 'Now rented' : freshnessLabel(listing)}
+            </Text>
+          </View>
+          <SaveButton listingId={listing.id} size={19} variant="plain" />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function AlertsSection() {
   const c = useTheme();
   const { alerts, removeAlert, matchesForAlert } = useStore();
@@ -330,7 +407,7 @@ function BuildingsSection() {
 
 function SettingsSection() {
   const c = useTheme();
-  const { owner, signOut } = useStore();
+  const { account, signOut } = useStore();
 
   return (
     <View style={[styles.section, { gap: Space.sm }]}>
@@ -341,14 +418,14 @@ function SettingsSection() {
         <Divider />
         <SettingRow icon="map-outline" label="Map data" value="OpenStreetMap" />
         <Divider />
-        <SettingRow icon="information-circle-outline" label="Version" value="1.0.0 (1)" />
+        <SettingRow icon="information-circle-outline" label="Version" value="1.0.1 (2)" />
 
-        {owner ? (
+        {account ? (
           <>
             <Divider />
             <Pressable
               onPress={() =>
-                Alert.alert('Sign out?', 'Your listings stay on this device.', [
+                Alert.alert('Sign out?', 'Your saved flats and alerts stay on this device.', [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Sign out', style: 'destructive', onPress: signOut },
                 ])

@@ -48,7 +48,7 @@ export default function PostScreen() {
   const mapStyle = useMapStyle();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { owner, addListing } = useStore();
+  const { account, addListing } = useStore();
 
   const camera = useRef<CameraRef>(null);
   const [step, setStep] = useState<Step>('pin');
@@ -63,7 +63,7 @@ export default function PostScreen() {
   const [baths, setBaths] = useState('1');
   const [size, setSize] = useState('');
   const [tenantType, setTenantType] = useState<TenantType>('family');
-  const [contact, setContact] = useState(owner?.phone ?? '');
+  const [contact, setContact] = useState(account?.phone ?? '');
   const [floor, setFloor] = useState('');
   const [advanceMonths, setAdvanceMonths] = useState(1);
   const [serviceCharge, setServiceCharge] = useState('');
@@ -118,7 +118,7 @@ export default function PostScreen() {
       serviceCharge: Number(digitsOf(serviceCharge)) || undefined,
     });
 
-    if (!created) return setErrors({ form: 'Sign in as an owner first.' });
+    if (!created) return setErrors({ form: 'Sign in first.' });
 
     // A landlord usually owns the whole building, so the common next action is
     // another unit at the same pin — not leaving the flow.
@@ -137,20 +137,20 @@ export default function PostScreen() {
     ]);
   };
 
-  // Owner-gated: posting without an account has nowhere to attach the listing.
-  if (!owner) {
+  // Posting without an account has nowhere to attach the listing.
+  if (!account) {
     return (
       <View style={[styles.gate, { backgroundColor: c.canvas, paddingTop: insets.top }]}>
         <Stack.Screen options={{ headerShown: true, title: 'Post a to-let' }} />
         <View style={[styles.gateIcon, { backgroundColor: c.brandSoft }]}>
           <Ionicons name="lock-closed-outline" size={30} color={c.brandStrong} />
         </View>
-        <Text style={[Type.title, { color: c.text }]}>Owner account needed</Text>
+        <Text style={[Type.title, { color: c.text }]}>Account needed</Text>
         <Text style={[Type.body, styles.gateText, { color: c.textMuted }]}>
-          Create a free owner account to pin your building and publish a listing.
+          Create a free account to pin your building and publish a listing.
         </Text>
         <Pressable onPress={() => router.push('/auth')} style={[styles.cta, { backgroundColor: c.brand }]}>
-          <Text style={[Type.label, { color: c.onBrand }]}>Create owner account</Text>
+          <Text style={[Type.label, { color: c.onBrand }]}>Create account</Text>
         </Pressable>
       </View>
     );

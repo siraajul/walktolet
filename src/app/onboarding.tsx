@@ -30,9 +30,14 @@ const SLIDES = [
     body: 'Standing on a road in Dhanmondi? See what is free within a few minutes walk, sorted by distance.',
   },
   {
+    icon: 'star-outline',
+    title: 'Save it,\nor watch for it',
+    body: 'Star the flats worth a second look. Watch an area and hear the moment something opens there.',
+  },
+  {
     icon: 'home-outline',
     title: 'Own a flat?\nPin it yourself',
-    body: 'Create an owner account, drop a pin at your building, and your listing goes live on the map.',
+    body: 'The same account drops a pin at your building and puts your listing on the map.',
   },
 ] as const;
 

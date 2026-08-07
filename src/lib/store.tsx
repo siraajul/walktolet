@@ -8,23 +8,34 @@ import {
   type ReactNode,
 } from 'react';
 
-import { type Alert, alertNotificationBody, matchesAlert } from '@/lib/alerts';
+import {
+  type Alert,
+  alertNotificationBody,
+  claimOrphanAlerts,
+  matchesAlert,
+} from '@/lib/alerts';
 import { LISTINGS as SEED, type Listing } from '@/lib/listings';
 import { notifyNow } from '@/lib/notify';
 import { readJson, writeJson } from '@/lib/storage';
 
 /**
- * App state: owner accounts, their listings, and first-run status.
+ * App state: accounts, listings, saved flats, alerts and first-run status.
  *
  * Everything is device-local. That is a deliberate MVP boundary, not an
- * oversight — it makes the whole owner flow demonstrable today, and the
- * screens talk only to these actions, so swapping in a real backend later
- * touches this file rather than the UI.
+ * oversight — it makes the whole flow demonstrable today, and the screens talk
+ * only to these actions, so swapping in a real backend later touches this file
+ * rather than the UI.
  */
-export type Owner = {
+
+/**
+ * One account covers both sides of the market. A person letting out the top
+ * floor is usually renting somewhere themselves, and splitting them into two
+ * account types would mean two sign-ups for one human.
+ */
+export type Account = {
   id: string;
   name: string;
-  /** Empty for Google accounts until the owner adds one for listings. */
+  /** Empty for Google accounts until they add one to publish a listing. */
   phone: string;
   /** Present only for Google sign-in. */
   email?: string;
@@ -32,14 +43,21 @@ export type Owner = {
   createdAt: string;
 };
 
+/** A flat a renter starred, to compare later or walk past on the way home. */
+export type SavedFlat = {
+  userId: string;
+  listingId: string;
+  savedAt: string;
+};
+
 type Persisted = {
   onboarded: boolean;
-  owners: Owner[];
+  accounts: Account[];
   sessionId: string | null;
   listings: Listing[];
-  /** Tenant standing searches. Deliberately not tied to an account — a renter
-   *  should be able to watch an area without signing up for anything. */
+  /** Standing searches, one owner each — see the note on Alert.userId. */
   alerts: Alert[];
+  saved: SavedFlat[];
 };
 
 const KEY = 'app-state';
@@ -47,7 +65,7 @@ const KEY = 'app-state';
 function initial(): Persisted {
   return {
     onboarded: false,
-    owners: [],
+    accounts: [],
     sessionId: null,
     listings: SEED.map((listing) => ({
       ...listing,
@@ -55,6 +73,7 @@ function initial(): Persisted {
       createdAt: '2026-08-01T00:00:00.000Z',
     })),
     alerts: [],
+    saved: [],
   };
 }
 
@@ -66,26 +85,38 @@ function initial(): Persisted {
  * back would hand components `undefined` where they expect an array. Every new
  * top-level field must get a default here.
  */
-function hydrate(stored: Partial<Persisted>): Persisted {
+function hydrate(stored: Legacy): Persisted {
   const defaults = initial();
 
   return {
     onboarded: stored.onboarded ?? defaults.onboarded,
-    owners: stored.owners ?? defaults.owners,
+    // `owners` was the field name while only landlords had accounts. Testers
+    // are already carrying state written under it, so read it as a fallback
+    // rather than silently signing them out.
+    accounts: stored.accounts ?? stored.owners ?? defaults.accounts,
     sessionId: stored.sessionId ?? defaults.sessionId,
     listings: stored.listings ?? defaults.listings,
     alerts: stored.alerts ?? defaults.alerts,
+    saved: stored.saved ?? defaults.saved,
   };
 }
+
+/** Shapes written by earlier builds, kept only so hydrate can read them. */
+type Legacy = Partial<Persisted> & { owners?: Account[] };
 
 type StoreValue = {
   ready: boolean;
   onboarded: boolean;
-  owner: Owner | null;
+  account: Account | null;
   listings: Listing[];
   /** Only listings still on the market — what renters should ever see. */
   availableListings: Listing[];
   myListings: Listing[];
+  /** Flats the signed-in renter starred, newest first. */
+  savedListings: Listing[];
+  isSaved: (listingId: string) => boolean;
+  /** Stars or unstars a flat. No-op when signed out. */
+  toggleSaved: (listingId: string) => void;
 
   completeOnboarding: () => void;
   signUp: (name: string, phone: string) => { ok: boolean; error?: string };
@@ -103,8 +134,10 @@ type StoreValue = {
   focus: { label: string; lat: number; lng: number } | null;
   setFocus: (focus: { label: string; lat: number; lng: number } | null) => void;
 
+  /** The signed-in renter's standing searches. Empty when signed out. */
   alerts: Alert[];
-  addAlert: (alert: Omit<Alert, 'id' | 'createdAt' | 'notifiedIds'>) => Alert;
+  /** Null when signed out — an alert has to belong to someone to be delivered. */
+  addAlert: (alert: Omit<Alert, 'id' | 'userId' | 'createdAt' | 'notifiedIds'>) => Alert | null;
   removeAlert: (id: string) => void;
   /** Listings matching an alert that the tenant has not been shown yet. */
   matchesForAlert: (alert: Alert) => Listing[];
@@ -115,6 +148,7 @@ const StoreContext = createContext<StoreValue | null>(null);
 function normalisePhone(phone: string): string {
   return phone.replace(/[^\d]/g, '');
 }
+
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Persisted>(initial);
@@ -132,9 +166,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (ready) writeJson(KEY, state);
   }, [ready, state]);
 
-  const owner = useMemo(
-    () => state.owners.find((candidate) => candidate.id === state.sessionId) ?? null,
-    [state.owners, state.sessionId]
+  const account = useMemo(
+    () => state.accounts.find((candidate) => candidate.id === state.sessionId) ?? null,
+    [state.accounts, state.sessionId]
   );
 
   const completeOnboarding = useCallback(() => {
@@ -151,19 +185,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let error: string | undefined;
 
     setState((prev) => {
-      if (prev.owners.some((candidate) => normalisePhone(candidate.phone) === digits)) {
+      if (prev.accounts.some((candidate) => normalisePhone(candidate.phone) === digits)) {
         error = 'That number already has an account. Sign in instead.';
         return prev;
       }
 
-      const account: Owner = {
-        id: `o_${digits}`,
+      const created: Account = {
+        id: `u_${digits}`,
         name: trimmedName,
         phone: digits,
         createdAt: new Date().toISOString(),
       };
 
-      return { ...prev, owners: [...prev.owners, account], sessionId: account.id };
+      return {
+        ...prev,
+        accounts: [...prev.accounts, created],
+        sessionId: created.id,
+        alerts: claimOrphanAlerts(prev.alerts, created.id),
+      };
     });
 
     return error ? { ok: false, error } : { ok: true };
@@ -174,16 +213,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let error: string | undefined;
 
     setState((prev) => {
-      const account = prev.owners.find(
+      const found = prev.accounts.find(
         (candidate) => normalisePhone(candidate.phone) === digits
       );
 
-      if (!account) {
+      if (!found) {
         error = 'No account for that number yet.';
         return prev;
       }
 
-      return { ...prev, sessionId: account.id };
+      return {
+        ...prev,
+        sessionId: found.id,
+        alerts: claimOrphanAlerts(prev.alerts, found.id),
+      };
     });
 
     return error ? { ok: false, error } : { ok: true };
@@ -193,10 +236,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const id = `g_${profile.email.toLowerCase()}`;
 
     setState((prev) => {
-      const existing = prev.owners.find((candidate) => candidate.id === id);
-      if (existing) return { ...prev, sessionId: id };
+      const alerts = claimOrphanAlerts(prev.alerts, id);
+      const existing = prev.accounts.find((candidate) => candidate.id === id);
+      if (existing) return { ...prev, sessionId: id, alerts };
 
-      const account: Owner = {
+      const created: Account = {
         id,
         name: profile.name,
         phone: '',
@@ -205,7 +249,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
       };
 
-      return { ...prev, owners: [...prev.owners, account], sessionId: id };
+      return { ...prev, accounts: [...prev.accounts, created], sessionId: id, alerts };
     });
   }, []);
 
@@ -277,17 +321,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const addAlert = useCallback<StoreValue['addAlert']>((draft) => {
-    const alert: Alert = {
-      ...draft,
-      id: `a_${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      notifiedIds: [],
-    };
+  const addAlert = useCallback<StoreValue['addAlert']>(
+    (draft) => {
+      if (!state.sessionId) return null;
 
-    setState((prev) => ({ ...prev, alerts: [alert, ...prev.alerts] }));
-    return alert;
-  }, []);
+      const alert: Alert = {
+        ...draft,
+        id: `a_${Date.now()}`,
+        userId: state.sessionId,
+        createdAt: new Date().toISOString(),
+        notifiedIds: [],
+      };
+
+      setState((prev) => ({ ...prev, alerts: [alert, ...prev.alerts] }));
+      return alert;
+    },
+    [state.sessionId]
+  );
 
   const removeAlert = useCallback((id: string) => {
     setState((prev) => ({ ...prev, alerts: prev.alerts.filter((alert) => alert.id !== id) }));
@@ -297,19 +347,66 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({
       ...prev,
       listings: prev.listings.filter((listing) => listing.id !== id),
+      // A star pointing at a deleted flat would render as a blank row.
+      saved: prev.saved.filter((entry) => entry.listingId !== id),
     }));
   }, []);
+
+  const toggleSaved = useCallback(
+    (listingId: string) => {
+      if (!state.sessionId) return;
+      const userId = state.sessionId;
+
+      setState((prev) => {
+        const already = prev.saved.some(
+          (entry) => entry.userId === userId && entry.listingId === listingId
+        );
+
+        return {
+          ...prev,
+          saved: already
+            ? prev.saved.filter(
+                (entry) => !(entry.userId === userId && entry.listingId === listingId)
+              )
+            : [{ userId, listingId, savedAt: new Date().toISOString() }, ...prev.saved],
+        };
+      });
+    },
+    [state.sessionId]
+  );
+
+  const mySaved = useMemo(
+    () => (account ? state.saved.filter((entry) => entry.userId === account.id) : []),
+    [state.saved, account]
+  );
+
+  // Newest star first, and a flat the owner has since deleted simply drops out.
+  const savedListings = useMemo(
+    () =>
+      mySaved
+        .map((entry) => state.listings.find((listing) => listing.id === entry.listingId))
+        .filter((listing): listing is Listing => Boolean(listing)),
+    [mySaved, state.listings]
+  );
+
+  const myAlerts = useMemo(
+    () => (account ? state.alerts.filter((alert) => alert.userId === account.id) : []),
+    [state.alerts, account]
+  );
 
   const value = useMemo<StoreValue>(
     () => ({
       ready,
       onboarded: state.onboarded,
-      owner,
+      account,
       listings: state.listings,
       availableListings: state.listings.filter((listing) => listing.status !== 'rented'),
-      myListings: owner
-        ? state.listings.filter((listing) => listing.ownerId === owner.id)
+      myListings: account
+        ? state.listings.filter((listing) => listing.ownerId === account.id)
         : [],
+      savedListings,
+      isSaved: (listingId: string) => mySaved.some((entry) => entry.listingId === listingId),
+      toggleSaved,
       completeOnboarding,
       signUp,
       signIn,
@@ -321,7 +418,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       confirmStillAvailable,
       focus,
       setFocus,
-      alerts: state.alerts,
+      alerts: myAlerts,
       addAlert,
       removeAlert,
       matchesForAlert: (alert: Alert) =>
@@ -331,7 +428,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ready,
       state.onboarded,
       state.listings,
-      owner,
+      account,
+      savedListings,
+      mySaved,
+      toggleSaved,
       completeOnboarding,
       signUp,
       signIn,
@@ -342,7 +442,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeListing,
       confirmStillAvailable,
       focus,
-      state.alerts,
+      myAlerts,
       addAlert,
       removeAlert,
     ]

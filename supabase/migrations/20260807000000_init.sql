@@ -137,14 +137,29 @@ create index listing_photos_listing_idx on listing_photos (listing_id, sort);
 
 
 -- ---------------------------------------------------------------------------
+-- Saved flats
+-- ---------------------------------------------------------------------------
+
+-- Flats a renter starred. Nobody takes the first flat they walk past, and
+-- without a shortlist the only way to hold a candidate is a phone call — the
+-- expensive move for both sides.
+create table saved_listings (
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  listing_id uuid not null references listings (id) on delete cascade,
+  saved_at   timestamptz not null default now(),
+  primary key (user_id, listing_id)
+);
+
+create index saved_listings_user_idx on saved_listings (user_id, saved_at desc);
+
+
+-- ---------------------------------------------------------------------------
 -- Standing searches
 -- ---------------------------------------------------------------------------
 
--- A renter should be able to watch an area without filling in a signup form,
--- which is why the app never asked for an account here. Anonymous sign-in
--- keeps that: the device gets a real auth.uid() silently, so these rows can be
--- protected by the same row-level rules as everything else instead of by an
--- unauthenticated device id anyone could guess.
+-- An alert is a promise to come back to someone days or weeks later, so it
+-- belongs to an account rather than to a handset: tied to the device it dies
+-- with a reinstall, and it could never become a push notification.
 create table alerts (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null references auth.users (id) on delete cascade,
@@ -207,6 +222,7 @@ alter table profiles enable row level security;
 alter table buildings enable row level security;
 alter table listings enable row level security;
 alter table listing_photos enable row level security;
+alter table saved_listings enable row level security;
 alter table alerts enable row level security;
 alter table alert_notifications enable row level security;
 
@@ -242,6 +258,11 @@ create policy "owners write their photos"
   ) with check (
     exists (select 1 from listings l where l.id = listing_id and l.owner_id = auth.uid())
   );
+
+-- A shortlist is nobody else's business, least of all the landlord's — an
+-- owner who could see who starred a flat has an obvious reason to raise it.
+create policy "saved flats are private"
+  on saved_listings for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- An alert reveals where someone is looking to live. Nobody else reads these.
 create policy "alerts are private"

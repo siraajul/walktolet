@@ -35,7 +35,7 @@ export default function CreateAlertScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { addAlert } = useStore();
+  const { account, addAlert } = useStore();
 
   const params = useLocalSearchParams<{ lat: string; lng: string }>();
   const lat = Number(params.lat);
@@ -75,6 +75,32 @@ export default function CreateAlertScreen() {
 
     router.back();
   };
+
+  /*
+   * An alert is a promise to come back to someone days later, so it needs a
+   * person to come back to. Tied to the handset it dies with a reinstall, and
+   * it could never become a push notification from a server.
+   */
+  if (!account) {
+    return (
+      <View style={[styles.gate, { backgroundColor: c.canvas, paddingTop: insets.top + Space.xxl }]}>
+        <Stack.Screen options={{ title: 'Alert me about this area' }} />
+        <View style={[styles.gateIcon, { backgroundColor: c.brandSoft }]}>
+          <Ionicons name="notifications-outline" size={30} color={c.brandStrong} />
+        </View>
+        <Text style={[Type.title, { color: c.text }]}>Account needed</Text>
+        <Text style={[Type.body, styles.note, { color: c.textMuted }]}>
+          Alerts wait for a flat that may not exist yet, sometimes for weeks. Create a free account
+          so we can reach you when one appears — it also keeps your saved flats.
+        </Text>
+        <Pressable
+          onPress={() => router.replace('/auth')}
+          style={[styles.cta, styles.gateCta, { backgroundColor: c.brand }]}>
+          <Text style={[Type.label, { color: c.onBrand }]}>Create account</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -205,4 +231,14 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
   },
   note: { textAlign: 'center', lineHeight: 18 },
+
+  gate: { flex: 1, alignItems: 'center', gap: Space.md, paddingHorizontal: Space.xl },
+  gateIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gateCta: { alignSelf: 'stretch', marginTop: Space.sm },
 });

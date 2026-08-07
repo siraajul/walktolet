@@ -29,6 +29,8 @@ an area so the next flat that opens finds them.
   wide zooms, with bilingual Bengali/English labels.
 - **Nearby** — what's free within walking distance of where you're standing,
   distance-sorted, updating live as you walk.
+- **Saved flats** — star anything worth a second look and compare later,
+  instead of ringing every number on the way past.
 - **Area alerts** — watch an area with a radius, rent ceiling, bedroom minimum
   and tenant type; get notified the moment a matching flat is posted.
 - **Real cost up front** — advance months, service charge, and the total needed
@@ -60,6 +62,12 @@ vector tiles with no API key and no per-load billing, and OSM already labels
 Dhaka in both Bengali and English. Google keeps the routing, because that's the
 traffic data people trust. Map style follows the system theme — a bright map
 under dark chrome reads as a rendering bug.
+
+**One account, both sides.** A person letting out the top floor is usually
+renting somewhere themselves, so there is no tenant account and landlord
+account — there is an account. Saving and alerting need one because both are
+promises to come back to a person later: tied to a handset they die with a
+reinstall, and neither could ever become a push notification.
 
 **Advance is a first-class field.** It's routinely 3–6 months despite the
 Premises Rent Control Act capping it at one, and it decides whether a tenant can
@@ -176,7 +184,8 @@ A working MVP, internally distributed. Honestly:
   listings. This is the next piece of work, and the store is written as the seam
   for it.
 - **Alerts are local notifications**, so they fire only for listings created on
-  the same device. The matching logic is deliberately server-portable.
+  the same device. The matching logic has a server-side twin in
+  `alerts_matching_listing()`; the two must be kept in step.
 - **Google sign-in is built but dormant** until OAuth client IDs are configured.
 - **Photos are designed placeholders** — owner uploads aren't implemented.
 

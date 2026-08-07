@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ListingPhoto } from '@/components/listing-photo';
+import { SaveButton } from '@/components/save-button';
 import { Radius, Shadow, Space, Type, useTheme } from '@/constants/design';
 import { type Listing, formatRentFull } from '@/lib/listings';
 
@@ -42,6 +43,7 @@ export function ListingCard({
             {listing.tenantType === 'any' ? 'ANY' : listing.tenantType.toUpperCase()}
           </Text>
         </View>
+        <SaveButton listingId={listing.id} size={17} style={styles.save} />
       </View>
 
       <View style={styles.body}>
@@ -95,6 +97,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: Radius.pill,
   },
+  save: { position: 'absolute', top: Space.sm, right: Space.sm },
   body: { padding: Space.md, gap: 3 },
   metaRow: { flexDirection: 'row', gap: Space.md, marginTop: 2 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },

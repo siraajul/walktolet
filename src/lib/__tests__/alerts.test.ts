@@ -1,4 +1,4 @@
-import { describeAlert, matchesAlert, type Alert } from '@/lib/alerts';
+import { claimOrphanAlerts, describeAlert, matchesAlert, type Alert } from '@/lib/alerts';
 import type { Listing } from '@/lib/listings';
 
 const MOHAKHALI = { lat: 23.7806, lng: 90.4074 };
@@ -88,6 +88,27 @@ describe('matchesAlert', () => {
         matchesAlert(alert({ tenantType: 'any' }), listing({ tenantType: 'bachelor' }))
       ).toBe(true);
     });
+  });
+});
+
+// Alerts became account-scoped after build 2 shipped. Testers are carrying
+// alerts saved with no owner at all, and the whole point of an alert is that
+// it survives until something matches it.
+describe('claimOrphanAlerts', () => {
+  it('adopts alerts saved before accounts existed', () => {
+    const [claimed] = claimOrphanAlerts([alert()], 'u_1');
+    expect(claimed.userId).toBe('u_1');
+  });
+
+  it('never reassigns an alert that already has an owner', () => {
+    const [untouched] = claimOrphanAlerts([alert({ userId: 'u_1' })], 'u_2');
+    expect(untouched.userId).toBe('u_1');
+  });
+
+  it('leaves everything else about the alert alone', () => {
+    const original = alert({ maxRent: 20000, notifiedIds: ['l1'] });
+    const [claimed] = claimOrphanAlerts([original], 'u_1');
+    expect(claimed).toEqual({ ...original, userId: 'u_1' });
   });
 });
 

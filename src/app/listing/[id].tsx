@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingPhoto } from '@/components/listing-photo';
+import { SaveButton } from '@/components/save-button';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
 import { callOwner, openDirections } from '@/lib/directions';
 import {
@@ -55,6 +56,12 @@ export default function ListingScreen() {
             style={[styles.back, Shadow.float, { top: insets.top + Space.sm, backgroundColor: c.surface }]}>
             <Ionicons name="chevron-back" size={22} color={c.text} />
           </Pressable>
+
+          <SaveButton
+            listingId={listing.id}
+            size={22}
+            style={{ position: 'absolute', right: Space.lg, top: insets.top + Space.sm }}
+          />
 
           <View style={styles.heroText}>
             <View style={[styles.heroBadge, { backgroundColor: c.brand }]}>

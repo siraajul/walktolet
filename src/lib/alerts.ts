@@ -10,6 +10,14 @@ import { type Listing, distanceMeters, formatDistance, formatRentFull } from '@/
  */
 export type Alert = {
   id: string;
+  /**
+   * Account this alert belongs to. An alert is a promise to tell someone
+   * later, so it has to belong to a person rather than to a handset — a
+   * device-scoped alert dies with a reinstall and can never become a push.
+   * Undefined on alerts saved before accounts were required; the next sign-in
+   * adopts those rather than stranding them.
+   */
+  userId?: string;
   /** Human label for the watched area, e.g. "Mohakhali". */
   label: string;
   lat: number;
@@ -24,6 +32,19 @@ export type Alert = {
 };
 
 export const ALERT_RADIUS_OPTIONS = [500, 1000, 2000, 5000] as const;
+
+/**
+ * Hands alerts saved before accounts existed to whoever signs in first.
+ *
+ * Testers on build 2 created these against no account at all. Scoping alerts
+ * to a user without adopting the old ones would leave them stored but
+ * invisible — indistinguishable, from the outside, from the app quietly
+ * forgetting them. Alerts already owned by someone are never reassigned, so
+ * signing in on a shared handset cannot take over another person's watches.
+ */
+export function claimOrphanAlerts(alerts: Alert[], userId: string): Alert[] {
+  return alerts.map((alert) => (alert.userId ? alert : { ...alert, userId }));
+}
 
 export function matchesAlert(alert: Alert, listing: Listing): boolean {
   if (listing.status === 'rented') return false;
