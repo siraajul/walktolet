@@ -3,27 +3,49 @@ import { Platform, useColorScheme } from 'react-native';
 /**
  * Design tokens for WalkToLet.
  *
- * Palette choice is driven by the map: OpenStreetMap's base is warm beige with
- * yellow-orange roads and pale blue water. Teal sits opposite that on the wheel,
- * so pins and primary actions stay legible against the map without fighting it.
- * Neutrals are warm-tinted (stone, not slate) to sit comfortably on the beige.
+ * The palette is loud on purpose. A to-let app competes with a handwritten
+ * sign taped to a gate, and the muted version of this read as filing software
+ * — correct, and completely forgettable. Colour is now doing three jobs:
+ * hierarchy, category, and energy.
+ *
+ * It still has to survive the map. OpenStreetMap's base is warm beige with
+ * yellow-orange roads and pale blue water, so the brand sits opposite that on
+ * the wheel — but saturated rather than dusty, and paired with a near-black
+ * ink so bright fills can carry dark text at full contrast instead of the
+ * washed-out white-on-pastel that makes bright UI look cheap.
  */
 const palette = {
-  teal600: '#0D9488',
-  teal700: '#0F766E',
-  teal50: '#ECFDF9',
-  amber500: '#F59E0B',
-  rose500: '#E11D48',
+  /** Electric mint — the brand. Reads at a glance over beige and over dark. */
+  mint400: '#2EE6B6',
+  mint500: '#00D1A0',
+  mint600: '#00A882',
+  mint50: '#D7FFF4',
+  mint950: '#06332A',
+  /** Ink used on top of bright fills. Near-black, faintly green. */
+  ink: '#05221B',
+
+  /** Category and emphasis hues. Each one means something specific. */
+  amber400: '#FFC24D',
+  amber500: '#FFAA00',
+  amber50: '#FFF4DB',
+  violet400: '#9B87FF',
+  violet500: '#7C5CFF',
+  violet50: '#EFEBFF',
+  sky400: '#5CBDFF',
+  sky500: '#1E9BFF',
+  sky50: '#E1F2FF',
+  coral400: '#FF7A7E',
+  coral500: '#FF4D57',
+  coral50: '#FFE7E8',
 
   white: '#FFFFFF',
   stone50: '#FAFAF9',
-  stone100: '#F5F5F4',
-  stone200: '#E7E5E4',
+  stone100: '#F4F4F2',
+  stone200: '#E6E5E2',
   stone400: '#A8A29E',
   stone500: '#78716C',
-  stone800: '#292524',
   stone900: '#1C1917',
-  black: '#0C0A09',
+  black: '#080B0A',
 } as const;
 
 export type ThemeColors = {
@@ -31,7 +53,14 @@ export type ThemeColors = {
   brandStrong: string;
   brandSoft: string;
   accent: string;
+  accentSoft: string;
+  /** Category hues — family, bachelor, either. Colour carries the meaning. */
+  violet: string;
+  violetSoft: string;
+  sky: string;
+  skySoft: string;
   danger: string;
+  dangerSoft: string;
   canvas: string;
   surface: string;
   surfaceSunken: string;
@@ -44,11 +73,17 @@ export type ThemeColors = {
 
 export const Theme: Record<'light' | 'dark', ThemeColors> = {
   light: {
-    brand: palette.teal600,
-    brandStrong: palette.teal700,
-    brandSoft: palette.teal50,
+    brand: palette.mint500,
+    brandStrong: palette.mint600,
+    brandSoft: palette.mint50,
     accent: palette.amber500,
-    danger: palette.rose500,
+    accentSoft: palette.amber50,
+    violet: palette.violet500,
+    violetSoft: palette.violet50,
+    sky: palette.sky500,
+    skySoft: palette.sky50,
+    danger: palette.coral500,
+    dangerSoft: palette.coral50,
 
     /** App background, behind everything. */
     canvas: palette.stone50,
@@ -62,28 +97,48 @@ export const Theme: Record<'light' | 'dark', ThemeColors> = {
     textMuted: palette.stone500,
     textInverse: palette.white,
 
-    /** Text/icons drawn on top of the brand colour. */
-    onBrand: palette.white,
+    /**
+     * Text and icons on top of the brand fill. Dark, not white: white on a
+     * bright mint is about 2:1 contrast, which is the exact thing that makes
+     * saturated interfaces look washed out and unreadable in sunlight.
+     */
+    onBrand: palette.ink,
   },
   dark: {
-    brand: '#2DD4BF',
-    brandStrong: '#5EEAD4',
-    brandSoft: '#0F2E2A',
-    accent: '#FBBF24',
-    danger: '#FB7185',
+    brand: palette.mint400,
+    brandStrong: palette.mint400,
+    brandSoft: palette.mint950,
+    accent: palette.amber400,
+    accentSoft: '#3A2C08',
+    violet: palette.violet400,
+    violetSoft: '#241C4D',
+    sky: palette.sky400,
+    skySoft: '#0B2C47',
+    danger: palette.coral400,
+    dangerSoft: '#3D1B1E',
 
     canvas: palette.black,
-    surface: '#1A1715',
-    surfaceSunken: '#262220',
-    border: '#332E2B',
+    surface: '#131A18',
+    surfaceSunken: '#1C2523',
+    border: '#2A3532',
 
     text: palette.stone50,
     textMuted: palette.stone400,
     textInverse: palette.stone900,
 
-    onBrand: palette.stone900,
+    onBrand: palette.ink,
   },
 };
+
+/** Category hue per tenant type, so the eye sorts listings before reading. */
+export function tenantColor(
+  tenantType: 'family' | 'bachelor' | 'any',
+  c: ThemeColors
+): { fg: string; bg: string } {
+  if (tenantType === 'family') return { fg: c.violet, bg: c.violetSoft };
+  if (tenantType === 'bachelor') return { fg: c.sky, bg: c.skySoft };
+  return { fg: c.accent, bg: c.accentSoft };
+}
 
 export function useTheme(): ThemeColors {
   return Theme[useColorScheme() === 'dark' ? 'dark' : 'light'];
