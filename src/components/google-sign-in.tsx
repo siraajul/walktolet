@@ -1,0 +1,69 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as Google from 'expo-auth-session/providers/google';
+import * as WebBrowser from 'expo-web-browser';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
+
+import { Radius, Space, Type, useTheme } from '@/constants/design';
+import { fetchGoogleProfile, googleAuthConfig, type GoogleProfile } from '@/lib/google-auth';
+
+/**
+ * Isolated so `expo-auth-session` — and its native `expo-crypto` dependency —
+ * are only ever loaded when Google sign-in is actually configured.
+ *
+ * Importing the provider at the auth screen's top level meant a missing native
+ * module crashed the *entire* screen, taking the working phone login with it.
+ * An optional feature must never be able to break a required one.
+ */
+WebBrowser.maybeCompleteAuthSession();
+
+export function GoogleSignIn({
+  onSignedIn,
+  onError,
+}: {
+  onSignedIn: (profile: GoogleProfile) => void;
+  onError: (message: string) => void;
+}) {
+  const c = useTheme();
+  const [, response, prompt] = Google.useAuthRequest(googleAuthConfig());
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (response?.type !== 'success') return;
+
+    const token = response.authentication?.accessToken;
+    if (!token) return;
+
+    setBusy(true);
+    fetchGoogleProfile(token)
+      .then((profile) => {
+        if (profile) onSignedIn(profile);
+        else onError('Could not read your Google profile. Use your number instead.');
+      })
+      .finally(() => setBusy(false));
+  }, [response, onSignedIn, onError]);
+
+  return (
+    <Pressable
+      disabled={busy}
+      onPress={() => prompt()}
+      style={[styles.button, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <Ionicons name="logo-google" size={19} color={c.text} />
+      <Text style={[Type.label, { color: c.text }]}>
+        {busy ? 'Signing in…' : 'Continue with Google'}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Space.sm,
+    paddingVertical: Space.lg,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+});
