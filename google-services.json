@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "239999243766",
+    "project_id": "walktolet",
+    "storage_bucket": "walktolet.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:239999243766:android:9d33ec9df0e28d448063d7",
+        "android_client_info": {
+          "package_name": "com.siraajul.WalkToLet"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCsSsDQKV5OmcU0gSBrPhbTVtlYJVQJZGU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
