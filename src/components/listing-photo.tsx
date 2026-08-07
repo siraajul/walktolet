@@ -1,16 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Image } from 'expo-image';
+import { StyleSheet, Text, View, type ImageStyle, type ViewStyle } from 'react-native';
 
 import { Radius, Type } from '@/constants/design';
 import type { Listing } from '@/lib/listings';
+import { useStore } from '@/lib/store';
+import { photoUrl } from '@/lib/supabase';
 
 /**
- * Stand-in for owner-uploaded photography.
+ * An owner's photo, or a designed placeholder when there is none.
  *
- * Deliberately *not* random stock imagery: a lake or a forest on a Dhaka flat
- * listing reads as a mistake and undermines trust in the listing itself. A
- * designed placeholder reads as "photo pending" and stays on-brand until owner
- * accounts ship and real photos replace it.
+ * The placeholder is deliberately *not* random stock imagery: a lake or a
+ * forest on a Dhaka flat listing reads as a mistake and undermines trust in
+ * the listing itself. A tinted mark reads as "photo pending" instead.
  */
 const TINTS = [
   { bg: '#0F766E', fg: '#99F6E4' },
@@ -30,13 +32,31 @@ export function ListingPhoto({
   style,
   iconSize = 34,
   showArea = true,
+  /** Lists want the small object; a full-bleed hero wants the large one. */
+  size = 'thumb',
 }: {
   listing: Listing;
   style?: ViewStyle;
   iconSize?: number;
   showArea?: boolean;
+  size?: 'thumb' | 'full';
 }) {
+  const { photoFor } = useStore();
+  const photo = photoFor(listing.id);
   const tint = tintFor(listing.id);
+
+  if (photo) {
+    return (
+      <Image
+        source={{ uri: photoUrl(size === 'full' ? photo.full : photo.thumb) }}
+        // Callers only ever pass layout (size, radius); the two style types
+        // disagree on `overflow` alone, which none of them set.
+        style={[styles.wrap as ImageStyle, style as ImageStyle]}
+        contentFit="cover"
+        transition={180}
+      />
+    );
+  }
 
   return (
     <View style={[styles.wrap, { backgroundColor: tint.bg }, style]}>

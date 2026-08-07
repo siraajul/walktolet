@@ -28,6 +28,7 @@ import { TenantPicker } from '@/components/tenant-picker';
 import type { TenantOption } from '@/components/tenant-picker.types';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
 import type { Listing } from '@/lib/listings';
+import { addPhotoToListing } from '@/lib/photos';
 import { useStore } from '@/lib/store';
 import { digitsOf, validateListing } from '@/lib/validate-listing';
 
@@ -48,7 +49,7 @@ export default function PostScreen() {
   const mapStyle = useMapStyle();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { account, addListing, error, updateProfile } = useStore();
+  const { account, addListing, error, updateProfile, refresh } = useStore();
 
   const camera = useRef<CameraRef>(null);
   const [step, setStep] = useState<Step>('pin');
@@ -133,7 +134,16 @@ export default function PostScreen() {
 
     // A landlord usually owns the whole building, so the common next action is
     // another unit at the same pin — not leaving the flow.
-    Alert.alert('Listing published', 'Add another flat in this building?', [
+    Alert.alert('Listing published', 'A photo roughly doubles the calls a flat gets.', [
+      {
+        text: 'Add a photo',
+        onPress: async () => {
+          const result = await addPhotoToListing(created.id);
+          if (!result.ok && result.error) Alert.alert('Photo not added', result.error);
+          await refresh();
+          router.replace(`/listing/${created.id}`);
+        },
+      },
       { text: 'View listing', onPress: () => router.replace(`/listing/${created.id}`) },
       {
         text: 'Add another flat',

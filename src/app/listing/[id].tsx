@@ -46,6 +46,7 @@ export default function ListingScreen() {
             style={styles.heroPhoto}
             iconSize={64}
             showArea={false}
+            size="full"
           />
           {/* Stacked scrims stand in for a gradient — avoids pulling in a
               native linear-gradient module just for a fade. */}

@@ -41,6 +41,9 @@ export type Account = {
 
 export type Result = { ok: boolean; error?: string };
 
+/** R2 object keys for one photo — the list needs the small one, the hero the large. */
+export type ListingPhoto = { full: string; thumb: string };
+
 const DEVICE_KEY = 'device';
 
 type DeviceState = {
@@ -74,6 +77,8 @@ type StoreValue = {
   availableListings: Listing[];
   myListings: Listing[];
   savedListings: Listing[];
+  /** First photo an owner uploaded for a listing, if any. */
+  photoFor: (listingId: string) => ListingPhoto | null;
   isSaved: (listingId: string) => boolean;
   toggleSaved: (listingId: string) => Promise<void>;
 
@@ -142,6 +147,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [listings, setListings] = useState<Listing[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [photos, setPhotos] = useState<Record<string, ListingPhoto>>({});
 
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -195,6 +201,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setListings((data ?? []).map(listingFromRow));
   }, []);
 
+  /**
+   * One row per listing is enough for every screen that exists: the card and
+   * the hero both show a single image. Pulling the whole gallery would be a
+   * bigger response for a feature nothing renders yet.
+   */
+  const loadPhotos = useCallback(async () => {
+    const { data } = await supabase
+      .from('listing_photos')
+      .select('listing_id, object_key, thumb_key')
+      .order('sort', { ascending: true });
+
+    const first: Record<string, ListingPhoto> = {};
+    for (const row of data ?? []) {
+      if (first[row.listing_id]) continue;
+      first[row.listing_id] = { full: row.object_key, thumb: row.thumb_key ?? row.object_key };
+    }
+    setPhotos(first);
+  }, []);
+
   const loadMine = useCallback(async (userId: string | null) => {
     if (!userId) {
       setSaved([]);
@@ -217,7 +242,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { data } = await supabase.auth.getSession();
       const userId = data.session?.user.id ?? null;
 
-      await Promise.all([loadListings(), loadMine(userId)]);
+      await Promise.all([loadListings(), loadPhotos(), loadMine(userId)]);
       setError(null);
     } catch (failure) {
       // Keep whatever was already on screen: a stale map beats a blank one to
@@ -226,7 +251,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [loadListings, loadMine]);
+  }, [loadListings, loadPhotos, loadMine]);
 
   // Session first, then everything that depends on who is signed in.
   useEffect(() => {
@@ -540,6 +565,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       availableListings: listings.filter((listing) => listing.status !== 'rented'),
       myListings: account ? listings.filter((listing) => listing.ownerId === account.id) : [],
       savedListings,
+      photoFor: (listingId: string) => photos[listingId] ?? null,
       isSaved: (listingId: string) => saved.includes(listingId),
       toggleSaved,
 
@@ -574,6 +600,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       error,
       listings,
       savedListings,
+      photos,
       saved,
       toggleSaved,
       refresh,

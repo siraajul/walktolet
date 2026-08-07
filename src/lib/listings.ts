@@ -335,14 +335,6 @@ export function buildingKey(listing: Listing): string {
   return `${listing.lat.toFixed(5)},${listing.lng.toFixed(5)}`;
 }
 
-/**
- * Placeholder photography, keyed by listing id so an image stays stable across
- * renders. Owner-uploaded photos replace this once accounts exist.
- */
-export function photoFor(id: string): string {
-  return `https://picsum.photos/seed/walktolet-${id}/800/600`;
-}
-
 /** `42000` -> `৳42k`, kept short enough to sit inside a map pin. */
 export function formatRentShort(rent: number): string {
   return rent >= 1000 ? `৳${Math.round(rent / 1000)}k` : `৳${rent}`;
