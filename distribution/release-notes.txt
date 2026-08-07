@@ -1,6 +1,22 @@
-WalkToLet internal build
+WalkToLet 1.0.1 (build 2) — internal
 
-- Map-first to-let finder on OpenStreetMap
-- Owner accounts, building-level pin drop, multi-flat buildings
-- Area alerts with notifications
-- Advance / move-in cost transparency
+What's new since build 1
+- Publishing a flat now validates properly: rent, size, bedrooms and an
+  11-digit mobile are checked with inline errors. Build 1 would accept a
+  slipped keystroke and publish a flat at 27 taka a month.
+- The Android status bar is visible again on the listing form.
+- Rebuilt account screen: profile header, your buildings, area alerts and
+  grouped settings.
+- Sample listings now carry a real advance and service charge, so the
+  "needed on move-in day" total on a listing shows the true figure.
+- Google sign-in is built in but stays hidden until OAuth client IDs are
+  configured.
+
+Known limits
+- No backend yet: listings and alerts live on your device only, so two
+  phones cannot see each other's posts.
+- Alerts are local notifications and fire only for listings posted on the
+  same device.
+- Photos are placeholders — owner uploads are not implemented.
+
+arm64 only. Install over build 1; your existing data is kept.
