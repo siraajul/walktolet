@@ -39,7 +39,17 @@ export type Account = {
   createdAt: string;
 };
 
-export type Result = { ok: boolean; error?: string };
+export type Result = {
+  ok: boolean;
+  error?: string;
+  /**
+   * Set when the account was created but no session came back, because the
+   * project requires the address to be confirmed first. Without this the app
+   * closes the form on success and drops the person back to a signed-out
+   * screen with nothing to explain it.
+   */
+  needsConfirmation?: boolean;
+};
 
 /** R2 object keys for one photo — the list needs the small one, the hero the large. */
 export type ListingPhoto = { full: string; thumb: string };
@@ -326,14 +336,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback<StoreValue['signUp']>(async (name, email, password) => {
-    const { error: failure } = await supabase.auth.signUp({
+    const { data, error: failure } = await supabase.auth.signUp({
       email: email.trim(),
       password,
       options: { data: { name: name.trim() } },
     });
 
     if (failure) return { ok: false, error: failure.message };
-    return { ok: true };
+
+    // Supabase returns a user but no session when confirmation is required.
+    return { ok: true, needsConfirmation: !data.session };
   }, []);
 
   const signIn = useCallback<StoreValue['signIn']>(async (email, password) => {

@@ -50,6 +50,8 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Address we told them to confirm, when sign-up returns no session. */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const GoogleSignIn = loadGoogleSignIn();
 
@@ -82,8 +84,40 @@ export default function AuthScreen() {
     }
 
     setError(null);
+
+    // The account exists but there is no session yet. Closing the form here
+    // would drop them on a signed-out screen with no explanation for why.
+    if (result.needsConfirmation) {
+      setNotice(email.trim());
+      return;
+    }
+
     router.back();
   };
+
+  if (notice) {
+    return (
+      <View style={[styles.confirm, { backgroundColor: c.canvas, paddingTop: insets.top + Space.xxl }]}>
+        <View style={[styles.mark, { backgroundColor: c.brandSoft }]}>
+          <Ionicons name="mail-unread-outline" size={32} color={c.brandStrong} />
+        </View>
+        <Text style={[Type.display, { color: c.text }]}>Confirm your email</Text>
+        <Text style={[Type.body, styles.note, { color: c.textMuted }]}>
+          We sent a link to {notice}. Open it, then come back and sign in — your account is not
+          active until you do.
+        </Text>
+        <Pressable
+          onPress={() => {
+            setNotice(null);
+            setMode('signIn');
+            setPassword('');
+          }}
+          style={[styles.cta, styles.confirmCta, { backgroundColor: c.brand }]}>
+          <Text style={[Type.label, { color: c.onBrand }]}>Back to sign in</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -276,5 +310,7 @@ const styles = StyleSheet.create({
   divider: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
   line: { flex: 1, height: StyleSheet.hairlineWidth },
   switch: { alignItems: 'center' },
+  confirm: { flex: 1, alignItems: 'center', gap: Space.md, paddingHorizontal: Space.xl },
+  confirmCta: { alignSelf: 'stretch', marginTop: Space.sm },
   note: { textAlign: 'center', lineHeight: 18 },
 });
