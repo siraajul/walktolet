@@ -59,6 +59,7 @@
     "extra": {
       "supabaseUrl": "https://vbcgryhlcmxcmxpbtyfp.supabase.co",
       "supabaseKey": "sb_publishable_KCi4yM-kxXApeeLIEgUKkg_GcTePz0q",
+      "r2PublicUrl": "https://pub-9bfc4a7e776b4e2eb4228881136554c4.r2.dev",
       "googleAuth": {
         "webClientId": "",
         "androidClientId": "",

@@ -27,13 +27,23 @@ holds them. Instead:
 3. App uploads the bytes straight to R2 — they never pass through Supabase.
 4. App inserts the key into `listing_photos`. RLS checks ownership again.
 
-Reads need no signing: the bucket is served read-only over a public custom
-domain.
+Reads need no signing: the bucket is served read-only over its public domain.
+That is currently the managed `r2.dev` subdomain, which Cloudflare rate-limits
+and does not intend for production traffic — a custom domain on a zone you own
+is the swap to make before launch, and it changes only `r2PublicUrl`.
 
 R2 has no image transformation, so the app resizes before uploading and writes
 two objects — a display-size image and a thumbnail (`object_key` and
 `thumb_key`). Otherwise a scroll through the list pulls full-resolution
 photographs over a Dhaka mobile connection.
+
+## What exists
+
+| | |
+| --- | --- |
+| Supabase project | `vbcgryhlcmxcmxpbtyfp` — Postgres 17, `ap-northeast-1` |
+| R2 bucket | `walktolet-photos` — APAC, public reads on `pub-9bfc…r2.dev` |
+| Edge Function | `sign-upload` — presigns one PUT per photo |
 
 ## Configuration
 
@@ -42,23 +52,28 @@ Client (`app.json` → `extra`, safe to ship):
 | | |
 | --- | --- |
 | `supabaseUrl` | Project URL |
-| `supabaseAnonKey` | Anon key — public by design; RLS is the actual guard |
+| `supabaseKey` | Publishable key — public by design; RLS is the actual guard |
 | `r2PublicUrl` | Public read domain for the bucket |
 
-Edge Function secrets (`supabase secrets set`, never in the repo or the bundle):
+Edge Function secrets — **never in the repo or the app bundle**. Set once with
+`npx supabase secrets set`, or from the dashboard under Edge Functions →
+Secrets:
 
 | | |
 | --- | --- |
 | `R2_ACCOUNT_ID` | Cloudflare account id |
-| `R2_BUCKET` | Bucket name |
-| `R2_ACCESS_KEY_ID` | R2 API token |
-| `R2_SECRET_ACCESS_KEY` | R2 API secret |
+| `R2_BUCKET` | `walktolet-photos` |
+| `R2_ACCESS_KEY_ID` | R2 S3 access key id |
+| `R2_SECRET_ACCESS_KEY` | R2 S3 secret |
+
+`sign-upload` returns **500 "R2 is not configured on this function"** until all
+four are present.
 
 ## Applying the schema
 
 ```bash
-supabase link --project-ref <ref>
-supabase db push
+npx supabase link --project-ref vbcgryhlcmxcmxpbtyfp
+npx supabase db push
 ```
 
 ## Known gaps
