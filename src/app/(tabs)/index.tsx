@@ -24,6 +24,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { ListingCard } from '@/components/listing-card';
 import { PricePin } from '@/components/price-pin';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
@@ -268,11 +269,12 @@ export default function MapScreen() {
           renderItem={({ item }) => {
             const active = item.key === filterKey;
             return (
-              <Pressable
+              <Bouncy
                 onPress={() => {
                   setFilterKey(item.key);
                   setSelectedId(null);
                 }}
+                haptic="light"
                 style={[
                   styles.chip,
                   Shadow.card,
@@ -281,7 +283,7 @@ export default function MapScreen() {
                 <Text style={[Type.label, { color: active ? c.onBrand : c.text }]}>
                   {item.label}
                 </Text>
-              </Pressable>
+              </Bouncy>
             );
           }}
         />
@@ -304,11 +306,12 @@ export default function MapScreen() {
           offset: (CARD_WIDTH + CARD_GAP) * index,
           index,
         })}
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <ListingCard
             listing={item}
             selected={item.id === selectedId}
             width={CARD_WIDTH}
+            index={index}
             onPress={() => router.push(`/listing/${item.id}`)}
           />
         )}
