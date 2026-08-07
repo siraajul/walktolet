@@ -73,9 +73,11 @@ reinstall, and neither could ever become a push notification.
 Premises Rent Control Act capping it at one, and it decides whether a tenant can
 move at all. Classifieds bury it in a phone call; here it's filterable.
 
-**Local-first, backend-ready.** Everything persists on device through a single
-store module. Screens call actions and never touch storage, so swapping in a
-server changes one file rather than every screen.
+**One store module, swapped underneath.** Everything used to persist on device
+through a single store; screens called actions and never touched storage. When
+the Supabase backend landed, that seam is what made it a rewrite of one file
+rather than of every screen — which is the whole argument for building it that
+way while there was no server at all.
 
 ---
 
@@ -178,24 +180,24 @@ before you try:
 
 ## Status
 
-A working MVP, internally distributed. Honestly:
+A working MVP on a live backend, internally distributed. Honestly:
 
-- **No backend.** All data is device-local — two phones can't see each other's
-  listings. This is the next piece of work, and the store is written as the seam
-  for it.
-- **Alerts are local notifications**, so they fire only for listings created on
-  the same device. The matching logic has a server-side twin in
-  `alerts_matching_listing()`; the two must be kept in step.
+- **Alerts are not push yet.** Matching runs in the app, so an alert arrives
+  when you next open it rather than the moment a flat is posted. It now matches
+  against every owner's listings rather than only this phone's, and there is a
+  server-side twin of the rule in `alerts_matching_listing()` waiting for
+  something to call it.
 - **Google sign-in is built but dormant** until OAuth client IDs are configured.
-- **Photos are designed placeholders** — owner uploads aren't implemented.
+- **Deleting a listing leaves its photos in R2.** The rows cascade; the objects
+  do not.
+- **The twelve sample flats are demo data** under one demo account.
 
 ## Roadmap
 
-- [ ] Supabase backend — Postgres with PostGIS for viewport and radius queries,
-      auth and row-level security. Schema is written; see
-      [supabase/README.md](supabase/README.md)
-- [ ] Owner photo uploads to Cloudflare R2, presigned by an Edge Function so
+- [x] Supabase backend — Postgres with PostGIS, auth and row-level security
+- [x] Owner photo uploads to Cloudflare R2, presigned by an Edge Function so
       account-wide R2 keys never reach the app bundle
 - [ ] Server-side alert matching with push notifications
+- [ ] Orphaned-object cleanup for deleted listings
 - [ ] "Available from" date on listings
 - [ ] Crowd-sourced sign spotting — let passers-by report a To-Let sign they walk past
