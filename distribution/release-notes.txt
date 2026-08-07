@@ -1,24 +1,18 @@
-WalkToLet 1.0.2 (build 3) — internal
+WalkToLet 1.0.3 (build 4) — internal
 
-⚠️ Uninstall build 2 first. This build is signed with a new key, so Android
-will refuse to install it over the old one. Nothing is lost: listings, saved
-flats and alerts now live on the server, not on your handset.
+Installs straight over build 3. (Only build 2 and earlier need uninstalling.)
 
-What's new
-- There is a backend. Listings come from a database, so two phones finally
-  see the same map instead of each keeping its own.
-- Accounts are real. Sign up with an email and password; your saved flats and
-  area alerts follow the account rather than the phone.
-- Owners can add a photo to a listing. It is resized on the phone and stored
-  on Cloudflare R2.
-- Publishing creates a building pin and hangs the flat off it, so a second
-  flat at the same address reuses the pin.
+Fixed
+- Confirmation emails now open the app. The link used to point at
+  localhost:3000 — a page that does not exist on a phone — and even once it
+  pointed at the app, nothing read the sign-in out of it. Both ends fixed.
+- Creating an account now says so when it needs you to confirm your email,
+  instead of closing the form and leaving you looking signed out.
 
 Known limits
-- Alerts still fire from the app rather than as push, so they arrive when you
-  open it. They now match against every owner's listings, not just this
-  phone's.
+- The project can send two confirmation emails an hour, so several people
+  signing up at once will not all get one. Real email sending is next.
+- Alerts arrive when you open the app, not as push.
 - Google sign-in stays hidden until OAuth client IDs are configured.
-- The twelve sample flats are demo data under one demo account.
 
 arm64 only.
