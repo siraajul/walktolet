@@ -57,7 +57,8 @@
           "photosPermission": "WalkToLet needs your photos so you can add pictures of the flat you are letting."
         }
       ],
-      "./plugins/with-release-signing"
+      "./plugins/with-release-signing",
+      "./plugins/with-no-push-entitlement"
     ],
     "experiments": {
       "typedRoutes": true,
