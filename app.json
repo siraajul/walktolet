@@ -57,6 +57,8 @@
       "reactCompiler": true
     },
     "extra": {
+      "supabaseUrl": "https://vbcgryhlcmxcmxpbtyfp.supabase.co",
+      "supabaseKey": "sb_publishable_KCi4yM-kxXApeeLIEgUKkg_GcTePz0q",
       "googleAuth": {
         "webClientId": "",
         "androidClientId": "",
