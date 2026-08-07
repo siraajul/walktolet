@@ -1,0 +1,67 @@
+import { type Listing, distanceMeters, formatDistance, formatRentFull } from '@/lib/listings';
+
+/**
+ * A standing search for a tenant who looked and found nothing.
+ *
+ * This is the demand side of the flywheel: most people searching for a flat in
+ * Dhaka are searching *before* anything is free in their area. Without alerts
+ * they check once, see an empty map, and never return — and the owner who
+ * posts two weeks later reaches nobody.
+ */
+export type Alert = {
+  id: string;
+  /** Human label for the watched area, e.g. "Mohakhali". */
+  label: string;
+  lat: number;
+  lng: number;
+  radiusM: number;
+  maxRent?: number;
+  minBeds?: number;
+  tenantType?: Listing['tenantType'];
+  createdAt: string;
+  /** Listing ids already notified about, so one flat never alerts twice. */
+  notifiedIds: string[];
+};
+
+export const ALERT_RADIUS_OPTIONS = [500, 1000, 2000, 5000] as const;
+
+export function matchesAlert(alert: Alert, listing: Listing): boolean {
+  if (listing.status === 'rented') return false;
+
+  const distance = distanceMeters(alert.lat, alert.lng, listing.lat, listing.lng);
+  if (distance > alert.radiusM) return false;
+
+  if (alert.maxRent !== undefined && listing.rent > alert.maxRent) return false;
+  if (alert.minBeds !== undefined && listing.beds < alert.minBeds) return false;
+
+  // A "family" watcher should still see flats open to either type.
+  if (
+    alert.tenantType &&
+    alert.tenantType !== 'any' &&
+    listing.tenantType !== 'any' &&
+    listing.tenantType !== alert.tenantType
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+/** One-line summary of what an alert watches, for the alerts list. */
+export function describeAlert(alert: Alert): string {
+  const parts = [`within ${formatDistance(alert.radiusM)}`];
+
+  if (alert.maxRent !== undefined) parts.push(`under ${formatRentFull(alert.maxRent)}`);
+  if (alert.minBeds !== undefined) parts.push(`${alert.minBeds}+ beds`);
+  if (alert.tenantType && alert.tenantType !== 'any') parts.push(`${alert.tenantType} only`);
+
+  return parts.join(' · ');
+}
+
+export function alertNotificationBody(alert: Alert, listing: Listing): string {
+  const distance = distanceMeters(alert.lat, alert.lng, listing.lat, listing.lng);
+
+  return `${formatRentFull(listing.rent)} · ${listing.beds} bed in ${listing.area}, ${formatDistance(
+    distance
+  )} from your ${alert.label} alert.`;
+}
