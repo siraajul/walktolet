@@ -34,6 +34,7 @@
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
+    "@testing-library/react-native": "^14.0.1",
     "@types/jest": "29.5.14",
     "@types/react": "~19.2.2",
     "expo-mcp": "~0.2.1",
@@ -56,7 +57,11 @@
     "distribute:ios": "firebase appdistribution:distribute build/WalkToLet.ipa --app $FIREBASE_IOS_APP_ID --groups internal --release-notes-file distribution/release-notes.txt",
     "build:android:apk": "cd android && ./gradlew assembleRelease",
     "build:android:apk-arm64": "cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a",
-    "distribute:android:apk": "firebase appdistribution:distribute android/app/build/outputs/apk/release/app-release.apk --app 1:239999243766:android:9d33ec9df0e28d448063d7 --groups internal --release-notes-file distribution/release-notes.txt"
+    "distribute:android:apk": "firebase appdistribution:distribute android/app/build/outputs/apk/release/app-release.apk --app 1:239999243766:android:9d33ec9df0e28d448063d7 --groups internal --release-notes-file distribution/release-notes.txt",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "typecheck": "tsc --noEmit"
   },
   "private": true
 }
