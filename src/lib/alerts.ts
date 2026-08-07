@@ -27,23 +27,21 @@ export type Alert = {
   minBeds?: number;
   tenantType?: Listing['tenantType'];
   createdAt: string;
-  /** Listing ids already notified about, so one flat never alerts twice. */
-  notifiedIds: string[];
+  /**
+   * Listing ids already notified about, so one flat never alerts twice.
+   *
+   * Kept on the device rather than in the row: matching runs client-side for
+   * now, so the record of what this handset has already shown belongs with the
+   * handset. Server-side matching writes `alert_notifications` instead.
+   */
+  notifiedIds?: string[];
 };
 
 export const ALERT_RADIUS_OPTIONS = [500, 1000, 2000, 5000] as const;
 
-/**
- * Hands alerts saved before accounts existed to whoever signs in first.
- *
- * Testers on build 2 created these against no account at all. Scoping alerts
- * to a user without adopting the old ones would leave them stored but
- * invisible — indistinguishable, from the outside, from the app quietly
- * forgetting them. Alerts already owned by someone are never reassigned, so
- * signing in on a shared handset cannot take over another person's watches.
- */
-export function claimOrphanAlerts(alerts: Alert[], userId: string): Alert[] {
-  return alerts.map((alert) => (alert.userId ? alert : { ...alert, userId }));
+/** Stable key for "this alert has already told someone about this flat". */
+export function notificationKey(alertId: string, listingId: string): string {
+  return `${alertId}:${listingId}`;
 }
 
 export function matchesAlert(alert: Alert, listing: Listing): boolean {

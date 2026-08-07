@@ -1,4 +1,4 @@
-import { claimOrphanAlerts, describeAlert, matchesAlert, type Alert } from '@/lib/alerts';
+import { describeAlert, matchesAlert, notificationKey, type Alert } from '@/lib/alerts';
 import type { Listing } from '@/lib/listings';
 
 const MOHAKHALI = { lat: 23.7806, lng: 90.4074 };
@@ -91,24 +91,19 @@ describe('matchesAlert', () => {
   });
 });
 
-// Alerts became account-scoped after build 2 shipped. Testers are carrying
-// alerts saved with no owner at all, and the whole point of an alert is that
-// it survives until something matches it.
-describe('claimOrphanAlerts', () => {
-  it('adopts alerts saved before accounts existed', () => {
-    const [claimed] = claimOrphanAlerts([alert()], 'u_1');
-    expect(claimed.userId).toBe('u_1');
+// One alert must never tell the same person about the same flat twice, and
+// with matching still running on the client this key is the whole guard.
+describe('notificationKey', () => {
+  it('is stable for the same pair', () => {
+    expect(notificationKey('a1', 'l1')).toBe(notificationKey('a1', 'l1'));
   });
 
-  it('never reassigns an alert that already has an owner', () => {
-    const [untouched] = claimOrphanAlerts([alert({ userId: 'u_1' })], 'u_2');
-    expect(untouched.userId).toBe('u_1');
+  it('separates alerts watching the same flat', () => {
+    expect(notificationKey('a1', 'l1')).not.toBe(notificationKey('a2', 'l1'));
   });
 
-  it('leaves everything else about the alert alone', () => {
-    const original = alert({ maxRent: 20000, notifiedIds: ['l1'] });
-    const [claimed] = claimOrphanAlerts([original], 'u_1');
-    expect(claimed).toEqual({ ...original, userId: 'u_1' });
+  it('separates flats matched by the same alert', () => {
+    expect(notificationKey('a1', 'l1')).not.toBe(notificationKey('a1', 'l2'));
   });
 });
 

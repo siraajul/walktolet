@@ -46,13 +46,35 @@ export default function AuthScreen() {
 
   const [mode, setMode] = useState<Mode>('signUp');
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const GoogleSignIn = loadGoogleSignIn();
 
-  const submit = () => {
-    const result = mode === 'signUp' ? signUp(name, phone) : signIn(phone);
+  const submit = async () => {
+    if (busy) return;
+
+    if (mode === 'signUp' && name.trim().length < 2) {
+      setError('Enter your name.');
+      return;
+    }
+    if (!email.includes('@')) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    // Supabase's own floor. Checking it here means the error appears under the
+    // field rather than arriving from the server after a round trip.
+    if (password.length < 6) {
+      setError('Use at least 6 characters for the password.');
+      return;
+    }
+
+    setBusy(true);
+    const result =
+      mode === 'signUp' ? await signUp(name, email, password) : await signIn(email, password);
+    setBusy(false);
 
     if (!result.ok) {
       setError(result.error ?? 'Something went wrong.');
@@ -87,15 +109,16 @@ export default function AuthScreen() {
           <Text style={[Type.body, { color: c.textMuted }]}>
             {mode === 'signUp'
               ? 'Save flats, watch an area for new ones, and list your own — one account does all three.'
-              : 'Sign in with the mobile number you registered.'}
+              : 'Sign in with the email you registered.'}
           </Text>
         </View>
 
         {GoogleSignIn ? (
           <>
             <GoogleSignIn
-              onSignedIn={(profile) => {
-                signInWithGoogle(profile);
+              onSignedIn={async (profile) => {
+                const result = await signInWithGoogle(profile);
+                if (!result.ok) return setError(result.error ?? 'Google sign-in failed.');
                 router.back();
               }}
               onError={setError}
@@ -103,7 +126,7 @@ export default function AuthScreen() {
 
             <View style={styles.divider}>
               <View style={[styles.line, { backgroundColor: c.border }]} />
-              <Text style={[Type.caption, { color: c.textMuted }]}>or use your number</Text>
+              <Text style={[Type.caption, { color: c.textMuted }]}>or use your email</Text>
               <View style={[styles.line, { backgroundColor: c.border }]} />
             </View>
           </>
@@ -121,12 +144,23 @@ export default function AuthScreen() {
           ) : null}
 
           <Field
-            label="Mobile number"
-            icon="call-outline"
-            value={phone}
-            onChange={setPhone}
-            placeholder="01XXXXXXXXX"
-            keyboardType="phone-pad"
+            label="Email"
+            icon="mail-outline"
+            value={email}
+            onChange={setEmail}
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+
+          <Field
+            label="Password"
+            icon="lock-closed-outline"
+            value={password}
+            onChange={setPassword}
+            placeholder="At least 6 characters"
+            autoCapitalize="none"
+            secureTextEntry
           />
         </View>
 
@@ -137,9 +171,12 @@ export default function AuthScreen() {
           </View>
         ) : null}
 
-        <Pressable onPress={submit} style={[styles.cta, { backgroundColor: c.brand }]}>
+        <Pressable
+          onPress={submit}
+          disabled={busy}
+          style={[styles.cta, { backgroundColor: c.brand, opacity: busy ? 0.6 : 1 }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>
-            {mode === 'signUp' ? 'Create account' : 'Sign in'}
+            {busy ? 'One moment…' : mode === 'signUp' ? 'Create account' : 'Sign in'}
           </Text>
         </Pressable>
 
@@ -158,8 +195,8 @@ export default function AuthScreen() {
         </Pressable>
 
         <Text style={[Type.caption, styles.note, { color: c.textMuted }]}>
-          Accounts are stored on this device only. Google sign-in verifies your identity; SMS
-          verification for phone accounts arrives with the backend.
+          Your saved flats and alerts follow the account, not the phone. Add a mobile number later
+          from your profile — renters call it directly when you list a flat.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -173,13 +210,17 @@ function Field({
   onChange,
   placeholder,
   keyboardType,
+  autoCapitalize,
+  secureTextEntry,
 }: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
-  keyboardType?: 'phone-pad' | 'numeric';
+  keyboardType?: 'phone-pad' | 'numeric' | 'email-address';
+  autoCapitalize?: 'none' | 'sentences';
+  secureTextEntry?: boolean;
 }) {
   const c = useTheme();
 
@@ -194,6 +235,9 @@ function Field({
           placeholder={placeholder}
           placeholderTextColor={c.textMuted}
           keyboardType={keyboardType}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={false}
+          secureTextEntry={secureTextEntry}
           style={[Type.body, { color: c.text, flex: 1, paddingVertical: Space.md }]}
         />
       </View>

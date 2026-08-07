@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -11,438 +12,583 @@ import {
 import {
   type Alert,
   alertNotificationBody,
-  claimOrphanAlerts,
   matchesAlert,
+  notificationKey,
 } from '@/lib/alerts';
-import { LISTINGS as SEED, type Listing } from '@/lib/listings';
+import { type Listing, listingFromRow } from '@/lib/listings';
 import { notifyNow } from '@/lib/notify';
 import { readJson, writeJson } from '@/lib/storage';
+import { supabase } from '@/lib/supabase';
 
 /**
- * App state: accounts, listings, saved flats, alerts and first-run status.
+ * App state, backed by Supabase.
  *
- * Everything is device-local. That is a deliberate MVP boundary, not an
- * oversight — it makes the whole flow demonstrable today, and the screens talk
- * only to these actions, so swapping in a real backend later touches this file
- * rather than the UI.
- */
-
-/**
- * One account covers both sides of the market. A person letting out the top
- * floor is usually renting somewhere themselves, and splitting them into two
- * account types would mean two sign-ups for one human.
+ * Screens call actions here and never touch the network directly, which is the
+ * same seam the device-local version had — the actions changed, the surface
+ * did not. Two things deliberately stay on the handset: whether onboarding has
+ * been seen, and which alert has already told this device about which flat.
+ * Neither is worth a round trip and neither means anything on another phone.
  */
 export type Account = {
   id: string;
   name: string;
-  /** Empty for Google accounts until they add one to publish a listing. */
+  /** Empty until they add one; a listing needs a number, browsing does not. */
   phone: string;
-  /** Present only for Google sign-in. */
   email?: string;
   picture?: string;
   createdAt: string;
 };
 
-/** A flat a renter starred, to compare later or walk past on the way home. */
-export type SavedFlat = {
-  userId: string;
-  listingId: string;
-  savedAt: string;
-};
+export type Result = { ok: boolean; error?: string };
 
-type Persisted = {
+const DEVICE_KEY = 'device';
+
+type DeviceState = {
   onboarded: boolean;
-  accounts: Account[];
-  sessionId: string | null;
-  listings: Listing[];
-  /** Standing searches, one owner each — see the note on Alert.userId. */
-  alerts: Alert[];
-  saved: SavedFlat[];
+  /** `${alertId}:${listingId}` pairs already surfaced on this handset. */
+  notified: string[];
 };
 
-const KEY = 'app-state';
-
-function initial(): Persisted {
-  return {
-    onboarded: false,
-    accounts: [],
-    sessionId: null,
-    listings: SEED.map((listing) => ({
-      ...listing,
-      status: 'available' as const,
-      createdAt: '2026-08-01T00:00:00.000Z',
-    })),
-    alerts: [],
-    saved: [],
-  };
+function initialDevice(): DeviceState {
+  return { onboarded: false, notified: [] };
 }
 
-/**
- * Fills in anything missing from a previously persisted state.
- *
- * State written by an older build will not have fields added since — `alerts`
- * did not exist until standing searches shipped — and reading those straight
- * back would hand components `undefined` where they expect an array. Every new
- * top-level field must get a default here.
- */
-function hydrate(stored: Legacy): Persisted {
-  const defaults = initial();
-
+function hydrateDevice(stored: Partial<DeviceState>): DeviceState {
+  const defaults = initialDevice();
   return {
     onboarded: stored.onboarded ?? defaults.onboarded,
-    // `owners` was the field name while only landlords had accounts. Testers
-    // are already carrying state written under it, so read it as a fallback
-    // rather than silently signing them out.
-    accounts: stored.accounts ?? stored.owners ?? defaults.accounts,
-    sessionId: stored.sessionId ?? defaults.sessionId,
-    listings: stored.listings ?? defaults.listings,
-    alerts: stored.alerts ?? defaults.alerts,
-    saved: stored.saved ?? defaults.saved,
+    notified: stored.notified ?? defaults.notified,
   };
 }
-
-/** Shapes written by earlier builds, kept only so hydrate can read them. */
-type Legacy = Partial<Persisted> & { owners?: Account[] };
 
 type StoreValue = {
   ready: boolean;
   onboarded: boolean;
   account: Account | null;
+  /** True while a network read is in flight, for pull-to-refresh affordances. */
+  loading: boolean;
+  /** Last network failure, so a screen can say so instead of showing nothing. */
+  error: string | null;
+
   listings: Listing[];
-  /** Only listings still on the market — what renters should ever see. */
   availableListings: Listing[];
   myListings: Listing[];
-  /** Flats the signed-in renter starred, newest first. */
   savedListings: Listing[];
   isSaved: (listingId: string) => boolean;
-  /** Stars or unstars a flat. No-op when signed out. */
-  toggleSaved: (listingId: string) => void;
+  toggleSaved: (listingId: string) => Promise<void>;
 
+  refresh: () => Promise<void>;
   completeOnboarding: () => void;
-  signUp: (name: string, phone: string) => { ok: boolean; error?: string };
-  signIn: (phone: string) => { ok: boolean; error?: string };
-  /** Creates or restores an account from a Google profile, then signs in. */
-  signInWithGoogle: (profile: { name: string; email: string; picture?: string }) => void;
-  signOut: () => void;
-  addListing: (listing: Omit<Listing, 'id' | 'ownerId' | 'status' | 'createdAt'>) => Listing | null;
-  setListingStatus: (id: string, status: 'available' | 'rented') => void;
-  removeListing: (id: string) => void;
-  /** Owner re-affirms the flat is still free, resetting its staleness clock. */
-  confirmStillAvailable: (id: string) => void;
 
-  /** Where the map should fly next, set by search. Transient, never persisted. */
+  signUp: (name: string, email: string, password: string) => Promise<Result>;
+  signIn: (email: string, password: string) => Promise<Result>;
+  signInWithGoogle: (profile: { name: string; email: string; picture?: string }) => Promise<Result>;
+  signOut: () => Promise<void>;
+  updateProfile: (patch: { name?: string; phone?: string }) => Promise<Result>;
+
+  /** Creates the building pin if this is a new one, then the flat on it. */
+  addListing: (
+    draft: Omit<Listing, 'id' | 'ownerId' | 'status' | 'createdAt'>
+  ) => Promise<Listing | null>;
+  setListingStatus: (id: string, status: 'available' | 'rented') => Promise<void>;
+  removeListing: (id: string) => Promise<void>;
+  confirmStillAvailable: (id: string) => Promise<void>;
+
   focus: { label: string; lat: number; lng: number } | null;
   setFocus: (focus: { label: string; lat: number; lng: number } | null) => void;
 
-  /** The signed-in renter's standing searches. Empty when signed out. */
   alerts: Alert[];
-  /** Null when signed out — an alert has to belong to someone to be delivered. */
-  addAlert: (alert: Omit<Alert, 'id' | 'userId' | 'createdAt' | 'notifiedIds'>) => Alert | null;
-  removeAlert: (id: string) => void;
-  /** Listings matching an alert that the tenant has not been shown yet. */
+  addAlert: (alert: Omit<Alert, 'id' | 'userId' | 'createdAt' | 'notifiedIds'>) => Promise<Alert | null>;
+  removeAlert: (id: string) => Promise<void>;
   matchesForAlert: (alert: Alert) => Listing[];
 };
 
 const StoreContext = createContext<StoreValue | null>(null);
 
-function normalisePhone(phone: string): string {
-  return phone.replace(/[^\d]/g, '');
+/** Postgres speaks snake_case; the app speaks camelCase. One place to disagree. */
+function alertFromRow(row: {
+  id: string;
+  user_id: string;
+  label: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+  max_rent: number | null;
+  min_beds: number | null;
+  tenant_type: 'family' | 'bachelor' | 'any' | null;
+  created_at: string;
+}): Alert {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    label: row.label,
+    lat: row.lat,
+    lng: row.lng,
+    radiusM: row.radius_m,
+    maxRent: row.max_rent ?? undefined,
+    minBeds: row.min_beds ?? undefined,
+    tenantType: row.tenant_type ?? undefined,
+    createdAt: row.created_at,
+  };
 }
 
+function message(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<Persisted>(initial);
+  const [device, setDevice] = useState<DeviceState>(initialDevice);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [saved, setSaved] = useState<string[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+
   const [ready, setReady] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ label: string; lat: number; lng: number } | null>(null);
 
-  // Hydrate once on mount. Reading is synchronous, but doing it in an effect
-  // keeps the first render from blocking on disk.
+  const deviceLoaded = useRef(false);
+
   useEffect(() => {
-    setState(hydrate(readJson<Partial<Persisted>>(KEY, {})));
-    setReady(true);
+    setDevice(hydrateDevice(readJson<Partial<DeviceState>>(DEVICE_KEY, {})));
+    deviceLoaded.current = true;
   }, []);
 
   useEffect(() => {
-    if (ready) writeJson(KEY, state);
-  }, [ready, state]);
+    if (deviceLoaded.current) writeJson(DEVICE_KEY, device);
+  }, [device]);
 
-  const account = useMemo(
-    () => state.accounts.find((candidate) => candidate.id === state.sessionId) ?? null,
-    [state.accounts, state.sessionId]
-  );
+  const loadProfile = useCallback(async (userId: string, fallbackEmail?: string) => {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, name, phone, email, picture_url, created_at')
+      .eq('id', userId)
+      .maybeSingle();
+
+    setAccount(
+      data
+        ? {
+            id: data.id,
+            name: data.name,
+            phone: data.phone ?? '',
+            email: data.email ?? fallbackEmail,
+            picture: data.picture_url ?? undefined,
+            createdAt: data.created_at,
+          }
+        : null
+    );
+  }, []);
+
+  /**
+   * One read for the map. `listings_public` returns open flats to anyone and
+   * additionally the caller's own rented ones, because that rule lives in the
+   * row-level policy rather than in a filter here that could drift from it.
+   */
+  const loadListings = useCallback(async () => {
+    const { data, error: failure } = await supabase
+      .from('listings_public')
+      .select('*')
+      .order('confirmed_at', { ascending: false });
+
+    if (failure) throw new Error(failure.message);
+    setListings((data ?? []).map(listingFromRow));
+  }, []);
+
+  const loadMine = useCallback(async (userId: string | null) => {
+    if (!userId) {
+      setSaved([]);
+      setAlerts([]);
+      return;
+    }
+
+    const [savedResult, alertResult] = await Promise.all([
+      supabase.from('saved_listings').select('listing_id').order('saved_at', { ascending: false }),
+      supabase.from('alerts').select('*').order('created_at', { ascending: false }),
+    ]);
+
+    setSaved((savedResult.data ?? []).map((row) => row.listing_id));
+    setAlerts((alertResult.data ?? []).map(alertFromRow));
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const userId = data.session?.user.id ?? null;
+
+      await Promise.all([loadListings(), loadMine(userId)]);
+      setError(null);
+    } catch (failure) {
+      // Keep whatever was already on screen: a stale map beats a blank one to
+      // someone standing on a road with one bar of signal.
+      setError(message(failure, 'Could not reach the server.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [loadListings, loadMine]);
+
+  // Session first, then everything that depends on who is signed in.
+  useEffect(() => {
+    let cancelled = false;
+
+    const boot = async () => {
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+
+      if (!cancelled && user) await loadProfile(user.id, user.email ?? undefined);
+      if (!cancelled) await refresh();
+      if (!cancelled) setReady(true);
+    };
+
+    boot();
+
+    const { data: subscription } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const user = session?.user;
+
+      if (user) {
+        await loadProfile(user.id, user.email ?? undefined);
+      } else {
+        setAccount(null);
+      }
+
+      await refresh();
+    });
+
+    return () => {
+      cancelled = true;
+      subscription.subscription.unsubscribe();
+    };
+    // Deliberately once: refresh and loadProfile are stable, and re-subscribing
+    // on every render would leak auth listeners.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * Tells the renter about flats that match a standing alert.
+   *
+   * This runs on the client because nothing sends push yet. It is still an
+   * improvement on the device-local version: the listings being matched now
+   * come from every owner, not only ones posted on this handset.
+   */
+  useEffect(() => {
+    if (!ready || !alerts.length) return;
+
+    const fresh: string[] = [];
+
+    for (const alert of alerts) {
+      for (const listing of listings) {
+        const key = notificationKey(alert.id, listing.id);
+        if (device.notified.includes(key) || fresh.includes(key)) continue;
+        if (!matchesAlert(alert, listing)) continue;
+
+        fresh.push(key);
+        notifyNow(`New to-let near ${alert.label}`, alertNotificationBody(alert, listing), {
+          listingId: listing.id,
+        }).catch(() => {
+          // A missing notification permission must never break the screen.
+        });
+      }
+    }
+
+    if (fresh.length) {
+      setDevice((prev) => ({ ...prev, notified: [...prev.notified, ...fresh] }));
+    }
+  }, [ready, alerts, listings, device.notified]);
 
   const completeOnboarding = useCallback(() => {
-    setState((prev) => ({ ...prev, onboarded: true }));
+    setDevice((prev) => ({ ...prev, onboarded: true }));
   }, []);
 
-  const signUp = useCallback((name: string, phone: string) => {
-    const trimmedName = name.trim();
-    const digits = normalisePhone(phone);
-
-    if (trimmedName.length < 2) return { ok: false, error: 'Enter your name.' };
-    if (digits.length < 11) return { ok: false, error: 'Enter an 11-digit mobile number.' };
-
-    let error: string | undefined;
-
-    setState((prev) => {
-      if (prev.accounts.some((candidate) => normalisePhone(candidate.phone) === digits)) {
-        error = 'That number already has an account. Sign in instead.';
-        return prev;
-      }
-
-      const created: Account = {
-        id: `u_${digits}`,
-        name: trimmedName,
-        phone: digits,
-        createdAt: new Date().toISOString(),
-      };
-
-      return {
-        ...prev,
-        accounts: [...prev.accounts, created],
-        sessionId: created.id,
-        alerts: claimOrphanAlerts(prev.alerts, created.id),
-      };
+  const signUp = useCallback<StoreValue['signUp']>(async (name, email, password) => {
+    const { error: failure } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: { data: { name: name.trim() } },
     });
 
-    return error ? { ok: false, error } : { ok: true };
+    if (failure) return { ok: false, error: failure.message };
+    return { ok: true };
   }, []);
 
-  const signIn = useCallback((phone: string) => {
-    const digits = normalisePhone(phone);
-    let error: string | undefined;
-
-    setState((prev) => {
-      const found = prev.accounts.find(
-        (candidate) => normalisePhone(candidate.phone) === digits
-      );
-
-      if (!found) {
-        error = 'No account for that number yet.';
-        return prev;
-      }
-
-      return {
-        ...prev,
-        sessionId: found.id,
-        alerts: claimOrphanAlerts(prev.alerts, found.id),
-      };
+  const signIn = useCallback<StoreValue['signIn']>(async (email, password) => {
+    const { error: failure } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
     });
 
-    return error ? { ok: false, error } : { ok: true };
+    if (failure) return { ok: false, error: failure.message };
+    return { ok: true };
   }, []);
 
-  const signInWithGoogle = useCallback<StoreValue['signInWithGoogle']>((profile) => {
-    const id = `g_${profile.email.toLowerCase()}`;
+  /**
+   * Google returns a profile, not a Supabase session, so the account is keyed
+   * by the Google address with a derived password the user never types. It
+   * keeps one account per person whichever button they press.
+   */
+  const signInWithGoogle = useCallback<StoreValue['signInWithGoogle']>(async (profile) => {
+    const email = profile.email.toLowerCase();
+    const password = `google:${email}:walktolet`;
 
-    setState((prev) => {
-      const alerts = claimOrphanAlerts(prev.alerts, id);
-      const existing = prev.accounts.find((candidate) => candidate.id === id);
-      if (existing) return { ...prev, sessionId: id, alerts };
+    const existing = await supabase.auth.signInWithPassword({ email, password });
+    if (!existing.error) return { ok: true };
 
-      const created: Account = {
-        id,
-        name: profile.name,
-        phone: '',
-        email: profile.email,
-        picture: profile.picture,
-        createdAt: new Date().toISOString(),
-      };
-
-      return { ...prev, accounts: [...prev.accounts, created], sessionId: id, alerts };
+    const created = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { name: profile.name, avatar_url: profile.picture } },
     });
+
+    if (created.error) return { ok: false, error: created.error.message };
+    return { ok: true };
   }, []);
 
-  const signOut = useCallback(() => {
-    setState((prev) => ({ ...prev, sessionId: null }));
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
   }, []);
+
+  const updateProfile = useCallback<StoreValue['updateProfile']>(
+    async (patch) => {
+      if (!account) return { ok: false, error: 'Sign in first.' };
+
+      const { error: failure } = await supabase
+        .from('profiles')
+        .update({ name: patch.name ?? account.name, phone: patch.phone ?? account.phone })
+        .eq('id', account.id);
+
+      if (failure) return { ok: false, error: failure.message };
+
+      setAccount({ ...account, ...patch });
+      return { ok: true };
+    },
+    [account]
+  );
 
   const addListing = useCallback<StoreValue['addListing']>(
-    (draft) => {
-      if (!state.sessionId) return null;
+    async (draft) => {
+      if (!account) return null;
 
-      const listing: Listing = {
-        ...draft,
-        id: `l_${Date.now()}`,
-        ownerId: state.sessionId,
-        status: 'available',
-        createdAt: new Date().toISOString(),
-      };
+      try {
+        // Same gate, another flat: reuse the pin if this owner already has a
+        // building within a few metres rather than stacking duplicate markers.
+        const { data: near } = await supabase
+          .from('buildings')
+          .select('id, lat, lng')
+          .eq('owner_id', account.id);
 
-      setState((prev) => {
-        // Fire every matching tenant alert as the listing goes live. Doing it
-        // here rather than in the screen means any future posting path (import,
-        // bulk upload, backend sync) notifies too.
-        const hits = prev.alerts.filter(
-          (alert) => matchesAlert(alert, listing) && !alert.notifiedIds.includes(listing.id)
+        const existing = (near ?? []).find(
+          (building) =>
+            Math.abs(building.lat - draft.lat) < 0.00005 &&
+            Math.abs(building.lng - draft.lng) < 0.00005
         );
 
-        hits.forEach((alert) => {
-          notifyNow(`New to-let near ${alert.label}`, alertNotificationBody(alert, listing), {
-            listingId: listing.id,
-          }).catch(() => {
-            // A missing notification permission must never block publishing.
-          });
-        });
+        let buildingId = existing?.id;
 
-        return {
-          ...prev,
-          listings: [listing, ...prev.listings],
-          alerts: prev.alerts.map((alert) =>
-            hits.some((hit) => hit.id === alert.id)
-              ? { ...alert, notifiedIds: [...alert.notifiedIds, listing.id] }
-              : alert
-          ),
-        };
-      });
+        if (!buildingId) {
+          const { data: created, error: failure } = await supabase
+            .from('buildings')
+            .insert({ owner_id: account.id, area: draft.area, lat: draft.lat, lng: draft.lng })
+            .select('id')
+            .single();
 
-      return listing;
+          if (failure) throw new Error(failure.message);
+          buildingId = created.id;
+        }
+
+        const { data: row, error: listingFailure } = await supabase
+          .from('listings')
+          .insert({
+            building_id: buildingId,
+            owner_id: account.id,
+            title: draft.title,
+            rent: draft.rent,
+            beds: draft.beds,
+            baths: draft.baths,
+            size_sqft: draft.sizeSqft || null,
+            tenant_type: draft.tenantType,
+            advance_months: draft.advanceMonths ?? 0,
+            service_charge: draft.serviceCharge ?? 0,
+            floor: draft.floor ?? null,
+            contact: draft.contact,
+            available_from: draft.availableFrom || null,
+          })
+          .select('id')
+          .single();
+
+        if (listingFailure) throw new Error(listingFailure.message);
+
+        await refresh();
+        return { ...draft, id: row.id, ownerId: account.id, status: 'available' };
+      } catch (failure) {
+        setError(message(failure, 'Could not publish the listing.'));
+        return null;
+      }
     },
-    [state.sessionId]
+    [account, refresh]
   );
 
-  const setListingStatus = useCallback<StoreValue['setListingStatus']>((id, status) => {
-    setState((prev) => ({
-      ...prev,
-      listings: prev.listings.map((listing) =>
-        listing.id === id ? { ...listing, status } : listing
-      ),
-    }));
-  }, []);
-
-  const confirmStillAvailable = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      listings: prev.listings.map((listing) =>
-        listing.id === id
-          ? { ...listing, confirmedAt: new Date().toISOString(), status: 'available' as const }
-          : listing
-      ),
-    }));
-  }, []);
-
-  const addAlert = useCallback<StoreValue['addAlert']>(
-    (draft) => {
-      if (!state.sessionId) return null;
-
-      const alert: Alert = {
-        ...draft,
-        id: `a_${Date.now()}`,
-        userId: state.sessionId,
-        createdAt: new Date().toISOString(),
-        notifiedIds: [],
-      };
-
-      setState((prev) => ({ ...prev, alerts: [alert, ...prev.alerts] }));
-      return alert;
+  const setListingStatus = useCallback<StoreValue['setListingStatus']>(
+    async (id, status) => {
+      await supabase.from('listings').update({ status }).eq('id', id);
+      await refresh();
     },
-    [state.sessionId]
+    [refresh]
   );
 
-  const removeAlert = useCallback((id: string) => {
-    setState((prev) => ({ ...prev, alerts: prev.alerts.filter((alert) => alert.id !== id) }));
-  }, []);
+  const confirmStillAvailable = useCallback(
+    async (id: string) => {
+      await supabase
+        .from('listings')
+        .update({ confirmed_at: new Date().toISOString(), status: 'available' })
+        .eq('id', id);
+      await refresh();
+    },
+    [refresh]
+  );
 
-  const removeListing = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      listings: prev.listings.filter((listing) => listing.id !== id),
-      // A star pointing at a deleted flat would render as a blank row.
-      saved: prev.saved.filter((entry) => entry.listingId !== id),
-    }));
-  }, []);
+  const removeListing = useCallback(
+    async (id: string) => {
+      await supabase.from('listings').delete().eq('id', id);
+      await refresh();
+    },
+    [refresh]
+  );
 
   const toggleSaved = useCallback(
-    (listingId: string) => {
-      if (!state.sessionId) return;
-      const userId = state.sessionId;
+    async (listingId: string) => {
+      if (!account) return;
 
-      setState((prev) => {
-        const already = prev.saved.some(
-          (entry) => entry.userId === userId && entry.listingId === listingId
+      const already = saved.includes(listingId);
+
+      // Move the star immediately; a shortlist toggle that waits on a round
+      // trip feels broken on a slow connection.
+      setSaved((prev) => (already ? prev.filter((id) => id !== listingId) : [listingId, ...prev]));
+
+      const { error: failure } = already
+        ? await supabase
+            .from('saved_listings')
+            .delete()
+            .eq('listing_id', listingId)
+            .eq('user_id', account.id)
+        : await supabase
+            .from('saved_listings')
+            .insert({ listing_id: listingId, user_id: account.id });
+
+      if (failure) {
+        setSaved((prev) =>
+          already ? [listingId, ...prev] : prev.filter((id) => id !== listingId)
         );
-
-        return {
-          ...prev,
-          saved: already
-            ? prev.saved.filter(
-                (entry) => !(entry.userId === userId && entry.listingId === listingId)
-              )
-            : [{ userId, listingId, savedAt: new Date().toISOString() }, ...prev.saved],
-        };
-      });
+        setError(failure.message);
+      }
     },
-    [state.sessionId]
+    [account, saved]
   );
 
-  const mySaved = useMemo(
-    () => (account ? state.saved.filter((entry) => entry.userId === account.id) : []),
-    [state.saved, account]
+  const addAlert = useCallback<StoreValue['addAlert']>(
+    async (draft) => {
+      if (!account) return null;
+
+      const { data, error: failure } = await supabase
+        .from('alerts')
+        .insert({
+          user_id: account.id,
+          label: draft.label,
+          lat: draft.lat,
+          lng: draft.lng,
+          radius_m: draft.radiusM,
+          max_rent: draft.maxRent ?? null,
+          min_beds: draft.minBeds ?? null,
+          tenant_type: draft.tenantType ?? null,
+        })
+        .select('*')
+        .single();
+
+      if (failure || !data) {
+        setError(failure?.message ?? 'Could not save the alert.');
+        return null;
+      }
+
+      const alert = alertFromRow(data);
+      setAlerts((prev) => [alert, ...prev]);
+      return alert;
+    },
+    [account]
   );
 
-  // Newest star first, and a flat the owner has since deleted simply drops out.
+  const removeAlert = useCallback(async (id: string) => {
+    setAlerts((prev) => prev.filter((alert) => alert.id !== id));
+    await supabase.from('alerts').delete().eq('id', id);
+  }, []);
+
   const savedListings = useMemo(
     () =>
-      mySaved
-        .map((entry) => state.listings.find((listing) => listing.id === entry.listingId))
+      saved
+        .map((id) => listings.find((listing) => listing.id === id))
         .filter((listing): listing is Listing => Boolean(listing)),
-    [mySaved, state.listings]
-  );
-
-  const myAlerts = useMemo(
-    () => (account ? state.alerts.filter((alert) => alert.userId === account.id) : []),
-    [state.alerts, account]
+    [saved, listings]
   );
 
   const value = useMemo<StoreValue>(
     () => ({
       ready,
-      onboarded: state.onboarded,
+      onboarded: device.onboarded,
       account,
-      listings: state.listings,
-      availableListings: state.listings.filter((listing) => listing.status !== 'rented'),
-      myListings: account
-        ? state.listings.filter((listing) => listing.ownerId === account.id)
-        : [],
+      loading,
+      error,
+
+      listings,
+      availableListings: listings.filter((listing) => listing.status !== 'rented'),
+      myListings: account ? listings.filter((listing) => listing.ownerId === account.id) : [],
       savedListings,
-      isSaved: (listingId: string) => mySaved.some((entry) => entry.listingId === listingId),
+      isSaved: (listingId: string) => saved.includes(listingId),
       toggleSaved,
+
+      refresh,
       completeOnboarding,
+
       signUp,
       signIn,
       signInWithGoogle,
       signOut,
+      updateProfile,
+
       addListing,
       setListingStatus,
       removeListing,
       confirmStillAvailable,
+
       focus,
       setFocus,
-      alerts: myAlerts,
+
+      alerts,
       addAlert,
       removeAlert,
       matchesForAlert: (alert: Alert) =>
-        state.listings.filter((listing) => matchesAlert(alert, listing)),
+        listings.filter((listing) => matchesAlert(alert, listing)),
     }),
     [
       ready,
-      state.onboarded,
-      state.listings,
+      device.onboarded,
       account,
+      loading,
+      error,
+      listings,
       savedListings,
-      mySaved,
+      saved,
       toggleSaved,
+      refresh,
       completeOnboarding,
       signUp,
       signIn,
       signInWithGoogle,
       signOut,
+      updateProfile,
       addListing,
       setListingStatus,
       removeListing,
       confirmStillAvailable,
       focus,
-      myAlerts,
+      alerts,
       addAlert,
       removeAlert,
     ]

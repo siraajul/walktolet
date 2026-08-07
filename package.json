@@ -6,6 +6,7 @@
     "@expo/ui": "~57.0.9",
     "@expo/vector-icons": "^15.0.2",
     "@maplibre/maplibre-react-native": "^11.3.6",
+    "@supabase/supabase-js": "^2.112.2",
     "expo": "~57.0.11",
     "expo-auth-session": "~57.0.6",
     "expo-constants": "~57.0.9",
@@ -30,6 +31,7 @@
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
+    "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1"
   },

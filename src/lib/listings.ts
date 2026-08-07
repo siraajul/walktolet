@@ -1,5 +1,7 @@
 import type { FeatureCollection, Point } from 'geojson';
 
+import type { Database } from '@/lib/database.types';
+
 /**
  * A to-let listing pinned to a building by its owner.
  *
@@ -55,8 +57,43 @@ export type Listing = {
 };
 
 /**
- * Placeholder inventory until owner accounts are wired to a backend.
- * Coordinates are real Dhaka locations so clustering behaves realistically.
+ * A row of `listings_public`, the view that flattens a listing onto its
+ * building's pin. Every column is nullable in the generated type because
+ * Postgres cannot promise a view's columns are not null, so the mapper below
+ * is where those become the guarantees the screens rely on.
+ */
+type ListingRow = Database['public']['Views']['listings_public']['Row'];
+
+export function listingFromRow(row: ListingRow): Listing {
+  return {
+    id: row.id ?? '',
+    title: row.title ?? '',
+    area: row.area ?? '',
+    rent: row.rent ?? 0,
+    beds: row.beds ?? 0,
+    baths: row.baths ?? 0,
+    sizeSqft: row.size_sqft ?? 0,
+    tenantType: row.tenant_type ?? 'any',
+    availableFrom: row.available_from ?? '',
+    contact: row.contact ?? '',
+    lat: row.lat ?? 0,
+    lng: row.lng ?? 0,
+    advanceMonths: row.advance_months ?? 0,
+    serviceCharge: row.service_charge ?? 0,
+    confirmedAt: row.confirmed_at ?? undefined,
+    floor: row.floor ?? undefined,
+    ownerId: row.owner_id ?? undefined,
+    status: row.status ?? 'available',
+    createdAt: row.created_at ?? undefined,
+  };
+}
+
+/**
+ * The sample inventory, kept only as a fixture.
+ *
+ * These twelve flats now live in the database — see the seed migration. The
+ * array stays so tests have realistic Dhaka coordinates to work with without
+ * reaching the network.
  */
 export const LISTINGS: Listing[] = [
   {

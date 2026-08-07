@@ -48,7 +48,7 @@ export default function PostScreen() {
   const mapStyle = useMapStyle();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { account, addListing } = useStore();
+  const { account, addListing, error, updateProfile } = useStore();
 
   const camera = useRef<CameraRef>(null);
   const [step, setStep] = useState<Step>('pin');
@@ -68,6 +68,7 @@ export default function PostScreen() {
   const [advanceMonths, setAdvanceMonths] = useState(1);
   const [serviceCharge, setServiceCharge] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [publishing, setPublishing] = useState(false);
 
   /** Parsed rent, so the slider can show what the advance actually costs. */
   const rentNumber = Number(digitsOf(rent)) || 0;
@@ -94,14 +95,15 @@ export default function PostScreen() {
     setStep('details');
   };
 
-  const publish = () => {
-    if (!pinned) return;
+  const publish = async () => {
+    if (!pinned || publishing) return;
 
     const found = validateListing({ title, area, rent, beds, baths, size, contact });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    const created = addListing({
+    setPublishing(true);
+    const created = await addListing({
       title: title.trim(),
       area: area.trim(),
       rent: Number(digitsOf(rent)),
@@ -118,7 +120,16 @@ export default function PostScreen() {
       serviceCharge: Number(digitsOf(serviceCharge)) || undefined,
     });
 
-    if (!created) return setErrors({ form: 'Sign in first.' });
+    setPublishing(false);
+
+    if (!created) {
+      // addListing puts the reason on the store; repeating it here keeps the
+      // failure next to the button that caused it.
+      return setErrors({ form: error ?? 'Could not publish. Check your connection.' });
+    }
+
+    // Remember the number they published with, so the next flat prefills it.
+    if (account && !account.phone) void updateProfile({ phone: digitsOf(contact) });
 
     // A landlord usually owns the whole building, so the common next action is
     // another unit at the same pin — not leaving the flow.
@@ -312,8 +323,13 @@ export default function PostScreen() {
           </View>
         ) : null}
 
-        <Pressable onPress={publish} style={[styles.cta, { backgroundColor: c.brand }]}>
-          <Text style={[Type.label, { color: c.onBrand }]}>Publish listing</Text>
+        <Pressable
+          onPress={publish}
+          disabled={publishing}
+          style={[styles.cta, { backgroundColor: c.brand, opacity: publishing ? 0.6 : 1 }]}>
+          <Text style={[Type.label, { color: c.onBrand }]}>
+            {publishing ? 'Publishing…' : 'Publish listing'}
+          </Text>
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
