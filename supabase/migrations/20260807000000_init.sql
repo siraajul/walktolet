@@ -5,7 +5,12 @@
 -- carried them would let any user with apktool overwrite every photo in the
 -- bucket. See supabase/README.md for the upload path.
 
-create extension if not exists postgis;
+-- PostGIS goes in `extensions`, per Supabase convention, and the search path
+-- is widened for the rest of this migration. Generated columns resolve their
+-- functions at CREATE TABLE time, so st_makepoint has to be reachable here or
+-- the table definitions fail outright.
+create extension if not exists postgis with schema extensions;
+set search_path = public, extensions;
 
 create type tenant_type as enum ('family', 'bachelor', 'any');
 create type listing_status as enum ('available', 'rented');
@@ -193,7 +198,11 @@ create table alert_notifications (
 -- either type — that one has a test on the client and is easy to get wrong.
 create function alerts_matching_listing(p_listing_id uuid)
 returns setof alerts
-language sql stable security definer set search_path = '' as $$
+language sql stable security definer
+-- Not `search_path = ''`: st_dwithin lives in extensions, not pg_catalog, so
+-- an empty path fails to resolve it at call time. Both schemas named here are
+-- owned by postgres and not writable by users, so nothing can be shadowed.
+set search_path = public, extensions as $$
   select a.*
     from public.alerts a
     join public.listings_public l on l.id = p_listing_id
@@ -212,6 +221,14 @@ language sql stable security definer set search_path = '' as $$
         where n.alert_id = a.id and n.listing_id = l.id
      );
 $$;
+
+-- Postgres grants EXECUTE on new functions to PUBLIC by default. Left alone,
+-- this one is a privacy hole with a REST endpoint in front of it: it is
+-- security definer, so it bypasses RLS, and any signed-in user could call it
+-- with a listing id and read back every watcher's home coordinates. Only the
+-- server-side matcher needs it.
+revoke all on function alerts_matching_listing(uuid) from public, anon, authenticated;
+grant execute on function alerts_matching_listing(uuid) to service_role;
 
 
 -- ---------------------------------------------------------------------------
