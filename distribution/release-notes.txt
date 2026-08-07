@@ -10,8 +10,8 @@ Fixed
   instead of closing the form and leaving you looking signed out.
 
 Known limits
-- The project can send two confirmation emails an hour, so several people
-  signing up at once will not all get one. Real email sending is next.
+- Email confirmation is off for internal testing, so sign-up is immediate.
+  It goes back on once real email sending is configured.
 - Alerts arrive when you open the app, not as push.
 - Google sign-in stays hidden until OAuth client IDs are configured.
 

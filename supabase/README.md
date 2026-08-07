@@ -76,6 +76,33 @@ npx supabase link --project-ref vbcgryhlcmxcmxpbtyfp
 npx supabase db push
 ```
 
+## Auth configuration
+
+Email confirmation is **off** (`mailer_autoconfirm = true`). Sign-up returns a
+session immediately and sends no email.
+
+That is a deliberate testing setting, not a default worth keeping. Supabase's
+built-in sender is capped at **two emails an hour for the whole project** and
+the cap cannot be raised — the Management API refuses it outright:
+
+> Custom SMTP required to configure RATE_LIMIT_EMAIL_SENT.
+
+So with confirmation on, the third tester to sign up in an hour gets nothing
+and no way to tell that from a bug. Turning it off removes the email from the
+path entirely.
+
+**Before real users:** add SMTP (Resend, SendGrid, Postmark) with a sending
+domain, then set `mailer_autoconfirm` back to false. Until then anyone can
+register any address, including one that is not theirs.
+
+Redirects already point at the app, so confirmation links work the moment it
+goes back on:
+
+| | |
+| --- | --- |
+| `site_url` | `walktolet://auth-callback` |
+| `uri_allow_list` | `walktolet://auth-callback,walktolet://*` |
+
 ## Known gaps
 
 - **Deleting a listing does not delete its photos from R2.** The database
