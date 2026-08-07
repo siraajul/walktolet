@@ -1,18 +1,80 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { LogManager } from '@maplibre/maplibre-react-native';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { StoreProvider, useStore } from '@/lib/store';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
+/**
+ * MapLibre defaults to logging at `warn`, which floods LogBox with
+ * "Request failed ... stream was reset: CANCEL" every time a pan cancels an
+ * in-flight tile request. That is normal tile-loading behaviour, not a fault,
+ * so only surface genuine errors.
+ */
+LogManager.setLogLevel('error');
+
+export default function RootLayout() {
   const colorScheme = useColorScheme();
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <StoreProvider>
+      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <AnimatedSplashOverlay />
+        {/* Android runs edge-to-edge, so content sits under the status bar.
+            "auto" flips icon colour to contrast with the theme. */}
+        <StatusBar style="auto" />
+        <RootNavigator />
+      </ThemeProvider>
+    </StoreProvider>
+  );
+}
+
+function RootNavigator() {
+  const { ready, onboarded } = useStore();
+  const segments = useSegments();
+  const router = useRouter();
+
+  /**
+   * First run sends people to onboarding. Waiting for `ready` matters: routing
+   * before the store hydrates would bounce returning users through onboarding
+   * again on every cold start.
+   */
+  useEffect(() => {
+    if (!ready) return;
+
+    const onOnboarding = segments[0] === 'onboarding';
+
+    if (!onboarded && !onOnboarding) {
+      router.replace('/onboarding');
+    } else if (onboarded && onOnboarding) {
+      router.replace('/(tabs)');
+    }
+  }, [ready, onboarded, segments, router]);
+
+  return (
+    <Stack>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+      <Stack.Screen name="auth" options={{ presentation: 'modal', headerShown: false }} />
+      <Stack.Screen name="post" options={{ title: 'Post a to-let' }} />
+      <Stack.Screen name="alerts" options={{ title: 'Alert me about this area' }} />
+      {/* Form sheet keeps the map visible behind the search, which a pushed
+          screen or a full modal would hide. */}
+      <Stack.Screen
+        name="search"
+        options={{
+          presentation: 'formSheet',
+          headerShown: false,
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: [0.6, 1.0],
+        }}
+      />
+      <Stack.Screen name="listing/[id]" options={{ title: 'Listing' }} />
+    </Stack>
   );
 }
