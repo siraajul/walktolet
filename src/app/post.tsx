@@ -29,6 +29,7 @@ import type { TenantOption } from '@/components/tenant-picker.types';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
 import type { Listing } from '@/lib/listings';
 import { useStore } from '@/lib/store';
+import { digitsOf, validateListing } from '@/lib/validate-listing';
 
 const DHAKA: [number, number] = [90.4074, 23.7806];
 
@@ -69,7 +70,7 @@ export default function PostScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   /** Parsed rent, so the slider can show what the advance actually costs. */
-  const rentNumber = Number(rent.replace(/[^\d]/g, '')) || 0;
+  const rentNumber = Number(digitsOf(rent)) || 0;
 
   const onRegionDidChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     center.current = event.nativeEvent.center;
@@ -93,64 +94,28 @@ export default function PostScreen() {
     setStep('details');
   };
 
-  /**
-   * Per-field validation with plausibility bounds, not just presence checks.
-   *
-   * The earlier version only checked that rent was non-zero, so a slipped
-   * keystroke published a flat at ৳27/mo and the detail page rendered
-   * "needed on move-in day ৳27" in perfect seriousness. Wrong data that looks
-   * deliberate is worse than a blocked submit.
-   */
-  const validate = () => {
-    const next: Record<string, string> = {};
-
-    const rentValue = Number(rent.replace(/[^\d]/g, ''));
-    const sizeValue = Number(size.replace(/[^\d]/g, ''));
-    const bedsValue = Number(beds);
-    const bathsValue = Number(baths);
-    const digits = contact.replace(/[^\d]/g, '');
-
-    if (title.trim().length < 4) next.title = 'Give the flat a short title.';
-    if (area.trim().length < 2) next.area = 'Which area is it in?';
-
-    if (!rentValue) next.rent = 'Enter the monthly rent.';
-    else if (rentValue < 1000) next.rent = 'That looks too low — rent is in taka per month.';
-    else if (rentValue > 1_000_000) next.rent = 'That looks too high. Check the amount.';
-
-    if (size && (sizeValue < 50 || sizeValue > 20_000)) next.size = 'Size looks off.';
-    if (!bedsValue || bedsValue < 1 || bedsValue > 20) next.beds = 'Check';
-    if (!bathsValue || bathsValue < 1 || bathsValue > 20) next.baths = 'Check';
-
-    if (digits.length !== 11) next.contact = 'Enter an 11-digit mobile number.';
-
-    return next;
-  };
-
   const publish = () => {
     if (!pinned) return;
 
-    const found = validate();
+    const found = validateListing({ title, area, rent, beds, baths, size, contact });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-
-    const rentValue = Number(rent.replace(/[^\d]/g, ''));
-    const sizeValue = Number(size.replace(/[^\d]/g, ''));
 
     const created = addListing({
       title: title.trim(),
       area: area.trim(),
-      rent: rentValue,
+      rent: Number(digitsOf(rent)),
       beds: Number(beds) || 1,
       baths: Number(baths) || 1,
-      sizeSqft: sizeValue || 0,
+      sizeSqft: Number(digitsOf(size)) || 0,
       tenantType,
       availableFrom: new Date().toISOString().slice(0, 10),
-      contact: contact.replace(/[^\d]/g, ''),
+      contact: digitsOf(contact),
       lng: pinned[0],
       lat: pinned[1],
       floor: floor.trim() || undefined,
       advanceMonths,
-      serviceCharge: Number(serviceCharge.replace(/[^\d]/g, '')) || undefined,
+      serviceCharge: Number(digitsOf(serviceCharge)) || undefined,
     });
 
     if (!created) return setErrors({ form: 'Sign in as an owner first.' });
