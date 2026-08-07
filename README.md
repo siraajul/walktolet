@@ -13,10 +13,10 @@ WalkToLet pins every listing to the gate it belongs to, and lets a tenant watch
 an area so the next flat that opens finds them.
 
 <p align="center">
+  <img src="docs/screenshots/onboarding.png" width="24%" alt="Onboarding: To-Let signs, on a map" />
   <img src="docs/screenshots/map-dark.png" width="24%" alt="Map with clustered price pins over Dhaka" />
-  <img src="docs/screenshots/listing.png" width="24%" alt="Listing detail with move-in cost breakdown" />
-  <img src="docs/screenshots/account.png" width="24%" alt="Account screen with alerts and settings" />
-  <img src="docs/screenshots/onboarding.png" width="24%" alt="Onboarding" />
+  <img src="docs/screenshots/listing.png" width="24%" alt="Listing detail showing the total needed on move-in day" />
+  <img src="docs/screenshots/account.png" width="24%" alt="Account with area alerts and settings" />
 </p>
 
 ---
