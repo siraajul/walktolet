@@ -41,3 +41,18 @@ example
 # generated native folders
 /ios
 /android
+
+# Release signing — never commit. Losing release.keystore means you can never
+# ship an update to an app already installed from it.
+android/keystore.properties
+android/app/release.keystore
+*.keystore
+!android/app/debug.keystore
+
+# Firebase service account used for CI uploads
+firebase-service-account.json
+.firebaserc
+
+# Duplicate skills tree written by the skills CLI for non-Claude agents.
+# The canonical copy is .agents/skills, which .claude/skills symlinks to.
+agent/
