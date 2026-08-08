@@ -12,7 +12,7 @@ import {
 } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   type NativeSyntheticEvent,
@@ -99,14 +99,34 @@ export default function MapScreen() {
     if (index >= 0) focus(listings[index], index);
   };
 
-  /** Swiping the rail drives the map, so the two stay in sync both ways. */
-  const handleViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+  /**
+   * Swiping the rail drives the map, so the two stay in sync both ways.
+   *
+   * FlatList throws if onViewableItemsChanged changes identity, so the handler
+   * has to be stable — but it also needs the current listings. Keeping the
+   * implementation in a ref updated by an effect gives both: the callback
+   * passed down never changes, and it always calls the latest closure. The
+   * previous version read `.current` during render, which is unsafe under
+   * concurrent rendering because a render can be thrown away.
+   */
+  const onViewable = ({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const listing = viewableItems[0]?.item as Listing | undefined;
     if (!listing) return;
 
     setSelectedId(listing.id);
     camera.current?.easeTo({ center: [listing.lng, listing.lat], duration: 300 });
-  }).current;
+  };
+
+  const onViewableRef = useRef(onViewable);
+
+  useEffect(() => {
+    onViewableRef.current = onViewable;
+  });
+
+  const handleViewable = useCallback(
+    (info: { viewableItems: ViewToken[] }) => onViewableRef.current(info),
+    []
+  );
 
   const locateMe = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();

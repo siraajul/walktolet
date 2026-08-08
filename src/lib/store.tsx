@@ -160,7 +160,14 @@ function message(error: unknown, fallback: string): string {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [device, setDevice] = useState<DeviceState>(initialDevice);
+  /**
+   * Read on first render rather than in an effect. The file read is
+   * synchronous, so an effect only bought a second render pass on every cold
+   * start — and a frame in which the app believes nobody has onboarded.
+   */
+  const [device, setDevice] = useState<DeviceState>(() =>
+    hydrateDevice(readJson<Partial<DeviceState>>(DEVICE_KEY, {}))
+  );
   const [account, setAccount] = useState<Account | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
@@ -172,15 +179,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ label: string; lat: number; lng: number } | null>(null);
 
-  const deviceLoaded = useRef(false);
+  // Persisting is a write to an external system, which is what effects are
+  // for. Skipped on the first pass: it would rewrite what was just read.
+  const firstWrite = useRef(true);
 
   useEffect(() => {
-    setDevice(hydrateDevice(readJson<Partial<DeviceState>>(DEVICE_KEY, {})));
-    deviceLoaded.current = true;
-  }, []);
-
-  useEffect(() => {
-    if (deviceLoaded.current) writeJson(DEVICE_KEY, device);
+    if (firstWrite.current) {
+      firstWrite.current = false;
+      return;
+    }
+    writeJson(DEVICE_KEY, device);
   }, [device]);
 
   const loadProfile = useCallback(async (userId: string, fallbackEmail?: string, provider = 'email') => {
@@ -340,9 +348,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    if (fresh.length) {
-      setDevice((prev) => ({ ...prev, notified: [...prev.notified, ...fresh] }));
-    }
+    if (!fresh.length) return;
+
+    // Queued rather than set inline: this effect reacts to listings arriving,
+    // and writing state straight from its body cascades a render for every
+    // batch of matches.
+    const timer = setTimeout(
+      () => setDevice((prev) => ({ ...prev, notified: [...prev.notified, ...fresh] })),
+      0
+    );
+    return () => clearTimeout(timer);
   }, [ready, alerts, listings, device.notified]);
 
   const completeOnboarding = useCallback(() => {

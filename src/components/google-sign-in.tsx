@@ -35,13 +35,28 @@ export function GoogleSignIn({
     const token = response.authentication?.accessToken;
     if (!token) return;
 
-    setBusy(true);
-    fetchGoogleProfile(token)
-      .then((profile) => {
+    // Kicked off asynchronously so the effect body only starts external work
+    // rather than driving a render out of it.
+    let cancelled = false;
+
+    void (async () => {
+      if (cancelled) return;
+      setBusy(true);
+
+      try {
+        const profile = await fetchGoogleProfile(token);
+        if (cancelled) return;
+
         if (profile) onSignedIn(profile);
-        else onError('Could not read your Google profile. Use your number instead.');
-      })
-      .finally(() => setBusy(false));
+        else onError('Could not read your Google profile. Use your email instead.');
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [response, onSignedIn, onError]);
 
   return (

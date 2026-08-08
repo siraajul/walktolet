@@ -21,7 +21,6 @@ import { useStore } from '@/lib/store';
 export default function AccountScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const { account, myListings, alerts, savedListings } = useStore();
 
   const live = myListings.filter((listing) => listing.status !== 'rented').length;

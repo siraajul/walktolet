@@ -61,11 +61,17 @@ export function Bouncy({
     <AnimatedPressable
       {...rest}
       disabled={disabled}
+      // Assigning to `.value` is the Reanimated API. The React Compiler treats
+      // the object from useSharedValue as immutable, but these run in event
+      // handlers rather than during render — exactly where Reanimated wants
+      // them — so the rule is suppressed at each call site.
       onPressIn={() => {
+        // eslint-disable-next-line react-hooks/immutability
         scale.value = withSpring(scaleTo, Spring.press);
         fire();
       }}
       onPressOut={() => {
+        // eslint-disable-next-line react-hooks/immutability
         scale.value = withSpring(1, Spring.enter);
       }}
       onPress={onPress}

@@ -31,12 +31,26 @@ function loadGoogleSignIn() {
   if (!isGoogleAuthConfigured()) return null;
 
   try {
-    return require('@/components/google-sign-in').GoogleSignIn as typeof import('@/components/google-sign-in').GoogleSignIn;
+    // Deferred on purpose: a static import would load expo-auth-session and
+    // its native expo-crypto dependency on every launch.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('@/components/google-sign-in')
+      .GoogleSignIn as typeof import('@/components/google-sign-in').GoogleSignIn;
   } catch (error) {
     console.warn('[auth] Google sign-in unavailable — rebuild the app after installing it.', error);
     return null;
   }
 }
+
+/**
+ * Resolved once, at module scope.
+ *
+ * Calling this during render returns a *component type*, and a type that is
+ * not referentially stable across renders makes React unmount and remount the
+ * whole subtree — losing any state inside the Google button every time this
+ * screen re-renders, which it does on every keystroke.
+ */
+const GoogleSignIn = loadGoogleSignIn();
 
 export default function AuthScreen() {
   const c = useTheme();
@@ -52,8 +66,6 @@ export default function AuthScreen() {
   const [busy, setBusy] = useState(false);
   /** Address we told them to confirm, when sign-up returns no session. */
   const [notice, setNotice] = useState<string | null>(null);
-
-  const GoogleSignIn = loadGoogleSignIn();
 
   const submit = async () => {
     if (busy) return;

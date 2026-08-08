@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Alert, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   type SharedValue,
@@ -59,33 +59,14 @@ export function SaveButton({
    * Set when a signed-out tap sent someone to sign in. The whole point of the
    * tap was to save this flat; without remembering it they come back to an
    * empty star and have to find and tap it again.
+   *
+   * A ref rather than state: nothing renders differently while it is set, and
+   * state here would mean an extra render pass on the way back from auth.
    */
-  const [pending, setPending] = useState(false);
+  const pending = useRef(false);
 
   const scale = useSharedValue(1);
   const burst = useSharedValue(0);
-
-  // Catches the case where the star changes without this button being the
-  // cause — unsaving from the account screen while the card is on screen.
-  useEffect(() => {
-    scale.value = withSpring(1, Spring.settle);
-  }, [saved, scale]);
-
-  // Finish the save the moment an account exists.
-  useEffect(() => {
-    if (!pending || !account) return;
-
-    setPending(false);
-    if (!isSaved(listingId)) {
-      celebrate();
-      void toggleSaved(listingId);
-    }
-    // celebrate and isSaved are stable enough for this one-shot; adding them
-    // would re-run the save every time the saved set changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, account, listingId]);
-
-  const starStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   const celebrate = () => {
     // Overshoot then settle. The dip first makes the pop read as a release
@@ -102,6 +83,27 @@ export function SaveButton({
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
 
+  // Catches the case where the star changes without this button being the
+  // cause — unsaving from the account screen while the card is on screen.
+  useEffect(() => {
+    scale.value = withSpring(1, Spring.settle);
+  }, [saved, scale]);
+
+  // Finish the save the moment an account exists.
+  useEffect(() => {
+    if (!pending.current || !account) return;
+
+    pending.current = false;
+    if (!saved) {
+      celebrate();
+      void toggleSaved(listingId);
+    }
+    // Runs on the arrival of an account, not on every change to the saved set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account]);
+
+  const starStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
   const press = () => {
     if (!account) {
       Alert.alert('Save this flat?', 'Your saved flats and area alerts live in your account.', [
@@ -109,7 +111,7 @@ export function SaveButton({
         {
           text: 'Sign in',
           onPress: () => {
-            setPending(true);
+            pending.current = true;
             router.push('/auth');
           },
         },
@@ -118,6 +120,7 @@ export function SaveButton({
     }
 
     if (saved) {
+      // eslint-disable-next-line react-hooks/immutability
       scale.value = withSequence(withTiming(0.85, Timing.instant), withSpring(1, Spring.enter));
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } else {
