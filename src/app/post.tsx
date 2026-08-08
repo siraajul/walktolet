@@ -14,7 +14,6 @@ import {
   KeyboardAvoidingView,
   type NativeSyntheticEvent,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -24,6 +23,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { TenantPicker } from '@/components/tenant-picker';
 import type { TenantOption } from '@/components/tenant-picker.types';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
@@ -170,9 +170,9 @@ export default function PostScreen() {
         <Text style={[Type.body, styles.gateText, { color: c.textMuted }]}>
           Create a free account to pin your building and publish a listing.
         </Text>
-        <Pressable onPress={() => router.push('/auth')} style={[styles.cta, { backgroundColor: c.brand }]}>
+        <Bouncy onPress={() => router.push('/auth')} style={[styles.cta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>Create account</Text>
-        </Pressable>
+        </Bouncy>
       </View>
     );
   }
@@ -198,11 +198,11 @@ export default function PostScreen() {
         </View>
 
         <View style={[styles.pinHeader, { top: insets.top + Space.sm }]}>
-          <Pressable
+          <Bouncy
             onPress={() => router.back()}
             style={[styles.iconButton, Shadow.float, { backgroundColor: c.surface }]}>
             <Ionicons name="chevron-back" size={22} color={c.text} />
-          </Pressable>
+          </Bouncy>
           <View style={[styles.pinHint, Shadow.float, { backgroundColor: c.surface }]}>
             <Text style={[Type.label, { color: c.text }]}>Move the map to your building</Text>
             <Text style={[Type.caption, { color: c.textMuted }]}>
@@ -212,14 +212,14 @@ export default function PostScreen() {
         </View>
 
         <View style={[styles.pinFooter, { paddingBottom: insets.bottom + Space.xl }]}>
-          <Pressable
+          <Bouncy
             onPress={useMyLocation}
             style={[styles.iconButton, Shadow.float, { backgroundColor: c.surface }]}>
             <Ionicons name="locate" size={20} color={c.brandStrong} />
-          </Pressable>
-          <Pressable onPress={confirmPin} style={[styles.cta, styles.ctaGrow, { backgroundColor: c.brand }]}>
+          </Bouncy>
+          <Bouncy onPress={confirmPin} haptic="medium" style={[styles.cta, styles.ctaGrow, { backgroundColor: c.brand }]}>
             <Text style={[Type.label, { color: c.onBrand }]}>Confirm location</Text>
-          </Pressable>
+          </Bouncy>
         </View>
       </View>
     );
@@ -239,11 +239,11 @@ export default function PostScreen() {
           <Text style={[Type.caption, { color: c.brandStrong, flex: 1 }]}>
             Pinned at {pinned?.[1].toFixed(5)}, {pinned?.[0].toFixed(5)}
           </Text>
-          <Pressable onPress={() => setStep('pin')} hitSlop={8}>
+          <Bouncy onPress={() => setStep('pin')} hitSlop={8}>
             <Text style={[Type.caption, { color: c.brandStrong, textDecorationLine: 'underline' }]}>
               Change
             </Text>
-          </Pressable>
+          </Bouncy>
         </View>
 
         <Field error={errors.title} label="Title" value={title} onChange={setTitle} placeholder="3 bed flat, lift + generator" />
@@ -333,14 +333,15 @@ export default function PostScreen() {
           </View>
         ) : null}
 
-        <Pressable
+        <Bouncy
           onPress={publish}
+          haptic="success"
           disabled={publishing}
           style={[styles.cta, { backgroundColor: c.brand, opacity: publishing ? 0.6 : 1 }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>
             {publishing ? 'Publishing…' : 'Publish listing'}
           </Text>
-        </Pressable>
+        </Bouncy>
       </ScrollView>
     </KeyboardAvoidingView>
   );

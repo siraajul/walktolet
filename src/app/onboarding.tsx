@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import {
   Dimensions,
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { useStore } from '@/lib/store';
 
@@ -69,9 +69,9 @@ export default function OnboardingScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: c.canvas, paddingTop: insets.top }]}>
-      <Pressable onPress={finish} style={styles.skip} hitSlop={10}>
+      <Bouncy onPress={finish} style={styles.skip} hitSlop={10}>
         <Text style={[Type.label, { color: c.textMuted }]}>Skip</Text>
-      </Pressable>
+      </Bouncy>
 
       <FlatList
         ref={list}
@@ -108,12 +108,12 @@ export default function OnboardingScreen() {
           ))}
         </View>
 
-        <Pressable onPress={next} style={[styles.cta, { backgroundColor: c.brand }]}>
+        <Bouncy onPress={next} haptic="medium" style={[styles.cta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>
             {index >= SLIDES.length - 1 ? 'Start exploring' : 'Next'}
           </Text>
           <Ionicons name="arrow-forward" size={18} color={c.onBrand} />
-        </Pressable>
+        </Bouncy>
       </View>
     </View>
   );

@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { ListingPhoto } from '@/components/listing-photo';
 import { SaveButton } from '@/components/save-button';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
@@ -52,11 +53,11 @@ export default function ListingScreen() {
               native linear-gradient module just for a fade. */}
           <View style={[styles.scrim, { opacity: 0.28 }]} />
 
-          <Pressable
+          <Bouncy
             onPress={() => router.back()}
             style={[styles.back, Shadow.float, { top: insets.top + Space.sm, backgroundColor: c.surface }]}>
             <Ionicons name="chevron-back" size={22} color={c.text} />
-          </Pressable>
+          </Bouncy>
 
           <SaveButton
             listingId={listing.id}
@@ -198,19 +199,19 @@ export default function ListingScreen() {
           Shadow.float,
           { backgroundColor: c.surface, paddingBottom: insets.bottom + Space.md, borderTopColor: c.border },
         ]}>
-        <Pressable
+        <Bouncy
           onPress={() => callOwner(listing.contact)}
           style={[styles.secondary, { borderColor: c.border }]}>
           <Ionicons name="call-outline" size={19} color={c.text} />
           <Text style={[Type.label, { color: c.text }]}>Call owner</Text>
-        </Pressable>
+        </Bouncy>
 
-        <Pressable
+        <Bouncy
           onPress={() => openDirections(listing.lat, listing.lng)}
           style={[styles.primary, { backgroundColor: c.brand }]}>
           <Ionicons name="navigate" size={19} color={c.onBrand} />
           <Text style={[Type.label, { color: c.onBrand }]}>Walk me there</Text>
-        </Pressable>
+        </Bouncy>
       </View>
     </View>
   );

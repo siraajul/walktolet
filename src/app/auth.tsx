@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { isGoogleAuthConfigured } from '@/lib/google-auth';
 import { useStore } from '@/lib/store';
@@ -106,7 +106,7 @@ export default function AuthScreen() {
           We sent a link to {notice}. Open it, then come back and sign in — your account is not
           active until you do.
         </Text>
-        <Pressable
+        <Bouncy
           onPress={() => {
             setNotice(null);
             setMode('signIn');
@@ -114,7 +114,7 @@ export default function AuthScreen() {
           }}
           style={[styles.cta, styles.confirmCta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>Back to sign in</Text>
-        </Pressable>
+        </Bouncy>
       </View>
     );
   }
@@ -128,9 +128,9 @@ export default function AuthScreen() {
       <ScrollView
         contentContainerStyle={{ padding: Space.xl, paddingTop: insets.top + Space.xl, gap: Space.lg }}
         keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.close}>
+        <Bouncy onPress={() => router.back()} hitSlop={10} style={styles.close}>
           <Ionicons name="close" size={26} color={c.text} />
-        </Pressable>
+        </Bouncy>
 
         <View style={[styles.mark, { backgroundColor: c.brandSoft }]}>
           <Ionicons name="home" size={32} color={c.brandStrong} />
@@ -205,16 +205,17 @@ export default function AuthScreen() {
           </View>
         ) : null}
 
-        <Pressable
+        <Bouncy
           onPress={submit}
+          haptic="medium"
           disabled={busy}
           style={[styles.cta, { backgroundColor: c.brand, opacity: busy ? 0.6 : 1 }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>
             {busy ? 'One moment…' : mode === 'signUp' ? 'Create account' : 'Sign in'}
           </Text>
-        </Pressable>
+        </Bouncy>
 
-        <Pressable
+        <Bouncy
           onPress={() => {
             setMode(mode === 'signUp' ? 'signIn' : 'signUp');
             setError(null);
@@ -226,7 +227,7 @@ export default function AuthScreen() {
               {mode === 'signUp' ? 'Sign in' : 'Create an account'}
             </Text>
           </Text>
-        </Pressable>
+        </Bouncy>
 
         <Text style={[Type.caption, styles.note, { color: c.textMuted }]}>
           Your saved flats and alerts follow the account, not the phone. Add a mobile number later

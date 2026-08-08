@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { ListingPhoto } from '@/components/listing-photo';
 import { SaveButton } from '@/components/save-button';
 import { Radius, Shadow, Space, Type, useTheme } from '@/constants/design';
@@ -85,9 +86,13 @@ function ProfileHeader() {
         </View>
 
         <View style={[styles.verified, { backgroundColor: c.brandSoft }]}>
-          <Ionicons name={me.email ? 'shield-checkmark' : 'call'} size={13} color={c.brandStrong} />
+          <Ionicons
+            name={me.provider === 'google' ? 'shield-checkmark' : 'mail'}
+            size={13}
+            color={c.brandStrong}
+          />
           <Text style={[Type.micro, { color: c.brandStrong }]}>
-            {me.email ? 'GOOGLE' : 'PHONE'}
+            {me.provider === 'google' ? 'GOOGLE' : 'EMAIL'}
           </Text>
         </View>
       </View>
@@ -133,13 +138,10 @@ function PrimaryAction() {
 
   return (
     <View style={styles.section}>
-      <Pressable
+      <Bouncy
         onPress={() => router.push('/post')}
-        style={({ pressed }) => [
-          styles.cta,
-          Shadow.card,
-          { backgroundColor: c.brand, opacity: pressed ? 0.9 : 1 },
-        ]}>
+        haptic="medium"
+        style={[styles.cta, Shadow.card, { backgroundColor: c.brand }]}>
         <Ionicons name="add-circle" size={22} color={c.onBrand} />
         <View style={{ flex: 1 }}>
           <Text style={[Type.label, { color: c.onBrand }]}>Post a to-let</Text>
@@ -148,7 +150,7 @@ function PrimaryAction() {
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={c.onBrand} />
-      </Pressable>
+      </Bouncy>
     </View>
   );
 }
@@ -169,11 +171,12 @@ function SignedOutHeader() {
           Star the flats worth a second look, and watch an area so the next one that opens finds you
           — instead of you walking the same roads again.
         </Text>
-        <Pressable
+        <Bouncy
           onPress={() => router.push('/auth')}
+          haptic="medium"
           style={[styles.heroCta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>Create free account</Text>
-        </Pressable>
+        </Bouncy>
       </View>
     </View>
   );
@@ -186,12 +189,9 @@ function SignedOutPitch() {
 
   return (
     <View style={styles.section}>
-      <Pressable
+      <Bouncy
         onPress={() => router.push('/auth')}
-        style={({ pressed }) => [
-          styles.row,
-          { backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, opacity: pressed ? 0.9 : 1 },
-        ]}>
+        style={[styles.row, { backgroundColor: c.surface, borderColor: c.border, borderWidth: 1 }]}>
         <View style={[styles.rowIcon, { backgroundColor: c.surfaceSunken }]}>
           <Ionicons name="business" size={18} color={c.textMuted} />
         </View>
@@ -202,7 +202,7 @@ function SignedOutPitch() {
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-      </Pressable>
+      </Bouncy>
     </View>
   );
 }
@@ -225,13 +225,13 @@ function SavedSection() {
       ) : null}
 
       {savedListings.map((listing) => (
-        <Pressable
+        <Bouncy
           key={listing.id}
           onPress={() => router.push(`/listing/${listing.id}`)}
-          style={({ pressed }) => [
+          style={[
             styles.row,
             Shadow.card,
-            { backgroundColor: c.surface, opacity: pressed ? 0.9 : 1 },
+            { backgroundColor: c.surface },
           ]}>
           <ListingPhoto listing={listing} style={styles.thumb} iconSize={20} showArea={false} />
           <View style={{ flex: 1, gap: 2 }}>
@@ -250,7 +250,7 @@ function SavedSection() {
             </Text>
           </View>
           <SaveButton listingId={listing.id} size={19} variant="plain" />
-        </Pressable>
+        </Bouncy>
       ))}
     </View>
   );
@@ -287,9 +287,9 @@ function AlertsSection() {
                 {matches.length ? `${matches.length} matching now` : 'Nothing matching yet'}
               </Text>
             </View>
-            <Pressable onPress={() => removeAlert(alert.id)} hitSlop={10}>
+            <Bouncy onPress={() => removeAlert(alert.id)} hitSlop={10} scaleTo={0.85}>
               <Ionicons name="trash-outline" size={18} color={c.danger} />
-            </Pressable>
+            </Bouncy>
           </View>
         );
       })}
@@ -330,9 +330,9 @@ function BuildingsSection() {
             <Text style={[Type.caption, { color: c.textMuted, flex: 1 }]}>
               {units[0].area} · {units.length} flat{units.length === 1 ? '' : 's'}
             </Text>
-            <Pressable onPress={() => router.push('/post')} hitSlop={8}>
+            <Bouncy onPress={() => router.push('/post')} hitSlop={8} scaleTo={0.9}>
               <Text style={[Type.caption, { color: c.brandStrong }]}>+ Add flat</Text>
-            </Pressable>
+            </Bouncy>
           </View>
 
           {units.map((listing) => {
@@ -341,7 +341,7 @@ function BuildingsSection() {
 
             return (
               <View key={listing.id} style={[styles.unit, { backgroundColor: c.surface }]}>
-                <Pressable
+                <Bouncy
                   style={styles.unitMain}
                   onPress={() => router.push(`/listing/${listing.id}`)}>
                   <ListingPhoto
@@ -360,23 +360,25 @@ function BuildingsSection() {
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
-                </Pressable>
+                </Bouncy>
 
                 {stale && !rented ? (
-                  <Pressable
+                  <Bouncy
                     onPress={() => confirmStillAvailable(listing.id)}
+                    haptic="success"
                     style={[styles.reconfirm, { backgroundColor: c.surfaceSunken }]}>
                     <Ionicons name="alert-circle-outline" size={15} color={c.danger} />
                     <Text style={[Type.caption, { color: c.danger, flex: 1 }]}>
                       {freshnessLabel(listing)}
                     </Text>
                     <Text style={[Type.caption, { color: c.brandStrong }]}>Still free</Text>
-                  </Pressable>
+                  </Bouncy>
                 ) : null}
 
                 <View style={styles.unitActions}>
-                  <Pressable
+                  <Bouncy
                     onPress={() => setListingStatus(listing.id, rented ? 'available' : 'rented')}
+                    haptic="medium"
                     style={[
                       styles.chip,
                       { backgroundColor: rented ? c.surfaceSunken : c.brandSoft },
@@ -390,11 +392,14 @@ function BuildingsSection() {
                       style={[Type.caption, { color: rented ? c.textMuted : c.brandStrong }]}>
                       {rented ? 'Rented — relist' : 'Mark rented'}
                     </Text>
-                  </Pressable>
+                  </Bouncy>
 
-                  <Pressable onPress={() => confirmDelete(listing.id, listing.title)} hitSlop={8}>
+                  <Bouncy
+                    onPress={() => confirmDelete(listing.id, listing.title)}
+                    hitSlop={8}
+                    scaleTo={0.85}>
                     <Ionicons name="trash-outline" size={17} color={c.danger} />
-                  </Pressable>
+                  </Bouncy>
                 </View>
               </View>
             );
@@ -423,7 +428,8 @@ function SettingsSection() {
         {account ? (
           <>
             <Divider />
-            <Pressable
+            <Bouncy
+              haptic="none"
               onPress={() =>
                 Alert.alert('Sign out?', 'Your saved flats and alerts stay on this device.', [
                   { text: 'Cancel', style: 'cancel' },
@@ -433,7 +439,7 @@ function SettingsSection() {
               style={styles.setting}>
               <Ionicons name="log-out-outline" size={19} color={c.danger} />
               <Text style={[Type.body, { color: c.danger, flex: 1 }]}>Sign out</Text>
-            </Pressable>
+            </Bouncy>
           </>
         ) : null}
       </View>

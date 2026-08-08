@@ -37,6 +37,13 @@ export type Account = {
   phone: string;
   email?: string;
   picture?: string;
+  /**
+   * How they signed in, straight from the auth record. Derived checks like
+   * "has an email, therefore Google" were true only while phone accounts
+   * existed; every account has an email now, so the label lied about all of
+   * them.
+   */
+  provider: 'email' | 'google' | string;
   createdAt: string;
 };
 
@@ -176,7 +183,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (deviceLoaded.current) writeJson(DEVICE_KEY, device);
   }, [device]);
 
-  const loadProfile = useCallback(async (userId: string, fallbackEmail?: string) => {
+  const loadProfile = useCallback(async (userId: string, fallbackEmail?: string, provider = 'email') => {
     const { data } = await supabase
       .from('profiles')
       .select('id, name, phone, email, picture_url, created_at')
@@ -191,6 +198,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             phone: data.phone ?? '',
             email: data.email ?? fallbackEmail,
             picture: data.picture_url ?? undefined,
+            provider,
             createdAt: data.created_at,
           }
         : null
@@ -272,7 +280,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { data } = await supabase.auth.getSession();
       const user = data.session?.user;
 
-      if (!cancelled && user) await loadProfile(user.id, user.email ?? undefined);
+      if (!cancelled && user)
+        await loadProfile(user.id, user.email ?? undefined, user.app_metadata?.provider);
       if (!cancelled) await refresh();
       if (!cancelled) setReady(true);
     };
@@ -286,7 +295,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const user = session?.user;
 
       if (user) {
-        await loadProfile(user.id, user.email ?? undefined);
+        await loadProfile(user.id, user.email ?? undefined, user.app_metadata?.provider);
       } else {
         setAccount(null);
       }

@@ -2,8 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
+import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { fetchGoogleProfile, googleAuthConfig, type GoogleProfile } from '@/lib/google-auth';
 
@@ -44,7 +45,7 @@ export function GoogleSignIn({
   }, [response, onSignedIn, onError]);
 
   return (
-    <Pressable
+    <Bouncy
       disabled={busy}
       onPress={() => prompt()}
       style={[styles.button, { backgroundColor: c.surface, borderColor: c.border }]}>
@@ -52,7 +53,7 @@ export function GoogleSignIn({
       <Text style={[Type.label, { color: c.text }]}>
         {busy ? 'Signing in…' : 'Continue with Google'}
       </Text>
-    </Pressable>
+    </Bouncy>
   );
 }
 

@@ -5,7 +5,6 @@ import {
   Alert as RNAlert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { ALERT_RADIUS_OPTIONS } from '@/lib/alerts';
 import { formatDistance, type Listing } from '@/lib/listings';
@@ -93,11 +93,11 @@ export default function CreateAlertScreen() {
           Alerts wait for a flat that may not exist yet, sometimes for weeks. Create a free account
           so we can reach you when one appears — it also keeps your saved flats.
         </Text>
-        <Pressable
+        <Bouncy
           onPress={() => router.replace('/auth')}
           style={[styles.cta, styles.gateCta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>Create account</Text>
-        </Pressable>
+        </Bouncy>
       </View>
     );
   }
@@ -135,7 +135,7 @@ export default function CreateAlertScreen() {
             {ALERT_RADIUS_OPTIONS.map((option) => {
               const active = option === radiusM;
               return (
-                <Pressable
+                <Bouncy
                   key={option}
                   onPress={() => setRadiusM(option)}
                   style={[
@@ -145,7 +145,7 @@ export default function CreateAlertScreen() {
                   <Text style={[Type.caption, { color: active ? c.onBrand : c.text }]}>
                     {formatDistance(option)}
                   </Text>
-                </Pressable>
+                </Bouncy>
               );
             })}
           </View>
@@ -186,7 +186,7 @@ export default function CreateAlertScreen() {
             {TENANT_OPTIONS.map((option) => {
               const active = option.key === tenantType;
               return (
-                <Pressable
+                <Bouncy
                   key={option.key}
                   onPress={() => setTenantType(option.key)}
                   style={[
@@ -196,16 +196,16 @@ export default function CreateAlertScreen() {
                   <Text style={[Type.caption, { color: active ? c.onBrand : c.text }]}>
                     {option.label}
                   </Text>
-                </Pressable>
+                </Bouncy>
               );
             })}
           </View>
         </View>
 
-        <Pressable onPress={save} style={[styles.cta, { backgroundColor: c.brand }]}>
+        <Bouncy onPress={save} haptic="success" style={[styles.cta, { backgroundColor: c.brand }]}>
           <Ionicons name="notifications" size={19} color={c.onBrand} />
           <Text style={[Type.label, { color: c.onBrand }]}>Turn on alert</Text>
-        </Pressable>
+        </Bouncy>
 
         <Text style={[Type.caption, styles.note, { color: c.textMuted }]}>
           You will be notified the moment an owner posts a matching flat in this area.

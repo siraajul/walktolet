@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { formatRentFull } from '@/lib/listings';
 import { useStore } from '@/lib/store';
@@ -75,9 +76,9 @@ export default function SearchScreen() {
                 style={[Type.body, { color: c.text, flex: 1, paddingVertical: Space.md }]}
               />
               {query ? (
-                <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                <Bouncy onPress={() => setQuery('')} hitSlop={8}>
                   <Ionicons name="close-circle" size={18} color={c.textMuted} />
-                </Pressable>
+                </Bouncy>
               ) : null}
             </View>
           </View>
@@ -88,9 +89,10 @@ export default function SearchScreen() {
           </Text>
         }
         renderItem={({ item: [area, info] }) => (
-          <Pressable
+          <Bouncy
             onPress={() => choose(area, info.lat, info.lng)}
-            style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+            haptic="none"
+            style={styles.row}>
             <View style={[styles.rowIcon, { backgroundColor: c.brandSoft }]}>
               <Ionicons name="location" size={17} color={c.brandStrong} />
             </View>
@@ -101,7 +103,7 @@ export default function SearchScreen() {
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={17} color={c.textMuted} />
-          </Pressable>
+          </Bouncy>
         )}
       />
     </View>

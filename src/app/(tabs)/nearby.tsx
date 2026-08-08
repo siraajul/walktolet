@@ -5,6 +5,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouncy } from '@/components/bouncy';
 import { ListingPhoto } from '@/components/listing-photo';
 import { Radius, Shadow, Space, Type, useTheme } from '@/constants/design';
 import { openDirections } from '@/lib/directions';
@@ -117,9 +118,9 @@ export default function NearbyScreen() {
             ? 'Turn on location services to see flats on the streets around you.'
             : 'Nearby shows to-let flats within walking distance of where you stand.'}
         </Text>
-        <Pressable onPress={start} style={[styles.cta, { backgroundColor: c.brand }]}>
+        <Bouncy onPress={start} style={[styles.cta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>Try again</Text>
-        </Pressable>
+        </Bouncy>
       </View>
     );
   }
@@ -136,7 +137,7 @@ export default function NearbyScreen() {
           {RADIUS_OPTIONS.map((option) => {
             const active = option === radius;
             return (
-              <Pressable
+              <Bouncy
                 key={option}
                 onPress={() => setRadius(option)}
                 style={[
@@ -149,7 +150,7 @@ export default function NearbyScreen() {
                 <Text style={[Type.label, { color: active ? c.onBrand : c.text }]}>
                   {formatDistance(option)}
                 </Text>
-              </Pressable>
+              </Bouncy>
             );
           })}
         </View>
@@ -179,13 +180,10 @@ export default function NearbyScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <Pressable
+          <Bouncy
             onPress={() => router.push(`/listing/${item.id}`)}
-            style={({ pressed }) => [
-              styles.row,
-              Shadow.card,
-              { backgroundColor: c.surface, opacity: pressed ? 0.92 : 1 },
-            ]}>
+            haptic="none"
+            style={[styles.row, Shadow.card, { backgroundColor: c.surface }]}>
             <ListingPhoto listing={item} style={styles.thumb} iconSize={24} showArea={false} />
 
             <View style={styles.rowMain}>
@@ -206,13 +204,13 @@ export default function NearbyScreen() {
               </View>
             </View>
 
-            <Pressable
+            <Bouncy
               onPress={() => openDirections(item.lat, item.lng)}
               hitSlop={10}
               style={[styles.go, { backgroundColor: c.brand }]}>
               <Ionicons name="navigate" size={17} color={c.onBrand} />
-            </Pressable>
-          </Pressable>
+            </Bouncy>
+          </Bouncy>
         )}
       />
     </View>

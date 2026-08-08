@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Theme, Type } from '@/constants/design';
 import type { TenantPickerProps } from './tenant-picker.types';
 
@@ -23,12 +24,12 @@ export function TenantPicker({ value, onChange, options, scheme }: TenantPickerP
         const active = option.key === value;
 
         return (
-          <Pressable
+          <Bouncy
             key={option.key}
             onPress={() => onChange(option.key)}
             style={[styles.segment, { backgroundColor: active ? c.brand : c.surface }]}>
             <Text style={[Type.label, { color: active ? c.onBrand : c.text }]}>{option.short}</Text>
-          </Pressable>
+          </Bouncy>
         );
       })}
     </View>

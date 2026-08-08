@@ -16,7 +16,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   type NativeSyntheticEvent,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -246,19 +245,15 @@ export default function MapScreen() {
 
       {/* Floating search + filters */}
       <View style={[styles.top, { paddingTop: insets.top + Space.sm }]}>
-        <Pressable
+        <Bouncy
           onPress={() => router.push('/search')}
-          style={({ pressed }) => [
-            styles.search,
-            Shadow.float,
-            { backgroundColor: c.surface, opacity: pressed ? 0.9 : 1 },
-          ]}>
+          style={[styles.search, Shadow.float, { backgroundColor: c.surface }]}>
           <Ionicons name="search" size={18} color={c.textMuted} />
           <Text style={[Type.body, { color: c.textMuted, flex: 1 }]}>Search area in Dhaka</Text>
           <View style={[styles.searchCount, { backgroundColor: c.brandSoft }]}>
             <Text style={[Type.micro, { color: c.brandStrong }]}>{listings.length}</Text>
           </View>
-        </Pressable>
+        </Bouncy>
 
         <FlatList
           data={FILTERS}
@@ -318,7 +313,7 @@ export default function MapScreen() {
       />
 
       {/* Rendered after the rail so they paint above it */}
-      <Pressable
+      <Bouncy
         onPress={locateMe}
         style={[
           styles.fab,
@@ -326,10 +321,10 @@ export default function MapScreen() {
           { backgroundColor: c.surface, bottom: insets.bottom + RAIL_OFFSET + CARD_HEIGHT + Space.md },
         ]}>
         <Ionicons name="locate" size={20} color={c.brandStrong} />
-      </Pressable>
+      </Bouncy>
 
       {/* Nothing free here today is the normal case — let them be told later. */}
-      <Pressable
+      <Bouncy
         onPress={() =>
           router.push(`/alerts?lat=${center.current[1]}&lng=${center.current[0]}`)
         }
@@ -343,7 +338,7 @@ export default function MapScreen() {
         ]}>
         <Ionicons name="notifications-outline" size={17} color={c.onBrand} />
         <Text style={[Type.caption, { color: c.onBrand }]}>Alert me here</Text>
-      </Pressable>
+      </Bouncy>
     </View>
   );
 }
