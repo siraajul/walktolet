@@ -2,9 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
+import { CountUp } from '@/components/count-up';
 import { ListingPhoto } from '@/components/listing-photo';
 import { SaveButton } from '@/components/save-button';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
@@ -87,12 +89,14 @@ export default function ListingScreen() {
 
           {/* Move-in cost: the number that decides whether a tenant can take
               the flat at all, and the one classifieds never publish. */}
-          <View style={[styles.costCard, { backgroundColor: c.surfaceSunken }]}>
-            <View style={styles.costRow}>
+          <Animated.View
+            entering={FadeInDown.delay(120).springify().damping(16)}
+            style={[styles.costCard, { backgroundColor: c.surfaceSunken }]}>
+            <Animated.View entering={FadeInDown.delay(200)} style={styles.costRow}>
               <Text style={[Type.caption, { color: c.textMuted }]}>Monthly rent</Text>
               <Text style={[Type.label, { color: c.text }]}>{formatRentFull(listing.rent)}</Text>
-            </View>
-            <View style={styles.costRow}>
+            </Animated.View>
+            <Animated.View entering={FadeInDown.delay(260)} style={styles.costRow}>
               <Text style={[Type.caption, { color: c.textMuted }]}>
                 Advance ({listing.advanceMonths ?? 0} month
                 {(listing.advanceMonths ?? 0) === 1 ? '' : 's'})
@@ -100,22 +104,25 @@ export default function ListingScreen() {
               <Text style={[Type.label, { color: c.text }]}>
                 ৳{((listing.advanceMonths ?? 0) * listing.rent).toLocaleString('en-US')}
               </Text>
-            </View>
+            </Animated.View>
             {listing.serviceCharge ? (
-              <View style={styles.costRow}>
+              <Animated.View entering={FadeInDown.delay(320)} style={styles.costRow}>
                 <Text style={[Type.caption, { color: c.textMuted }]}>Service charge</Text>
                 <Text style={[Type.label, { color: c.text }]}>
                   ৳{listing.serviceCharge.toLocaleString('en-US')}
                 </Text>
-              </View>
+              </Animated.View>
             ) : null}
             <View style={[styles.costTotal, { borderTopColor: c.border }]}>
               <Text style={[Type.label, { color: c.text }]}>Needed on move-in day</Text>
-              <Text style={[Type.price, { color: c.brandStrong }]}>
-                ৳{moveInCost(listing).toLocaleString('en-US')}
-              </Text>
+              <CountUp
+                value={moveInCost(listing)}
+                prefix="৳"
+                delay={380}
+                style={[Type.price, { color: c.brandStrong }]}
+              />
             </View>
-          </View>
+          </Animated.View>
 
           <View style={styles.badges}>
             {isDirectFromOwner(listing) ? (

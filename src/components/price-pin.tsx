@@ -1,6 +1,16 @@
+import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  interpolateColor,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
-import { Radius, Shadow, Type, type ThemeColors } from '@/constants/design';
+import { Radius, Shadow, Type, tenantColor, type ThemeColors } from '@/constants/design';
+import { Spring, Timing } from '@/constants/motion';
 import { formatRentShort, type Listing } from '@/lib/listings';
 
 /**
@@ -12,6 +22,12 @@ import { formatRentShort, type Listing } from '@/lib/listings';
  * than a MapLibre symbol layer because `Images` exposes no stretchable
  * regions, so `icon-text-fit` would distort the pill's rounded corners as the
  * price text changes width.
+ *
+ * Selection is a spring rather than a jump. The pin is what connects the card
+ * you are swiping to the building on the street, and that link only reads if
+ * the eye can follow it — an instant swap between two pins gives it nothing to
+ * track. The colour crossfades on a tween underneath, because a bouncing
+ * colour looks like a rendering fault.
  */
 export function PricePin({
   listing,
@@ -22,37 +38,46 @@ export function PricePin({
   selected: boolean;
   colors: ThemeColors;
 }) {
-  const background = selected ? colors.brand : colors.surface;
-  const foreground = selected ? colors.onBrand : colors.brandStrong;
+  const progress = useSharedValue(selected ? 1 : 0);
+  const lift = useSharedValue(selected ? 1 : 0);
+
+  useEffect(() => {
+    progress.value = withTiming(selected ? 1 : 0, Timing.quick);
+    lift.value = withSpring(selected ? 1 : 0, selected ? Spring.pop : Spring.settle);
+  }, [selected, progress, lift]);
+
+  // Unselected pins take the tenant hue, so a glance at the map sorts family
+  // from bachelor before a single price is read.
+  const tenant = tenantColor(listing.tenantType, colors);
+
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + lift.value * 0.14 }],
+    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.surface, colors.brand]),
+    borderColor: interpolateColor(progress.value, [0, 1], [tenant.fg, colors.brand]),
+  }));
+
+  const tailStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + lift.value * 0.14 }],
+    borderTopColor: interpolateColor(progress.value, [0, 1], [colors.surface, colors.brand]),
+  }));
+
+  const textColor = useDerivedValue(() =>
+    interpolateColor(progress.value, [0, 1], [tenant.fg, colors.onBrand])
+  );
+
+  const labelStyle = useAnimatedStyle(() => ({ color: textColor.value }));
 
   return (
     <View style={styles.wrap}>
-      <View
-        style={[
-          styles.pill,
-          Shadow.card,
-          {
-            backgroundColor: background,
-            borderColor: selected ? colors.brand : colors.brandStrong,
-            transform: [{ scale: selected ? 1.08 : 1 }],
-          },
-        ]}>
-        <Text style={[Type.label, { color: foreground }]} numberOfLines={1}>
+      <Animated.View style={[styles.pill, Shadow.card, pillStyle]}>
+        <Animated.Text style={[Type.label, labelStyle]} numberOfLines={1}>
           {formatRentShort(listing.rent)}
-        </Text>
-      </View>
+        </Animated.Text>
+      </Animated.View>
 
       {/* Tail: points at the building, so the pill reads as anchored rather
           than floating near it. */}
-      <View
-        style={[
-          styles.tail,
-          {
-            borderTopColor: selected ? colors.brand : colors.surface,
-            transform: [{ scale: selected ? 1.08 : 1 }],
-          },
-        ]}
-      />
+      <Animated.View style={[styles.tail, tailStyle]} />
     </View>
   );
 }
