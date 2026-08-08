@@ -1,18 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import {
-  Dimensions,
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { MotiView } from 'moti';
+import { useRef, useState } from 'react';
+import { Dimensions, FlatList, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
@@ -43,14 +42,36 @@ const SLIDES = [
   },
 ] as const;
 
+type Slide = (typeof SLIDES)[number];
+
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList<Slide>);
+
+/**
+ * First run.
+ *
+ * The motion is driven by scroll position rather than by mounting, which is
+ * the whole difference between smooth and stepwise here. A horizontal
+ * FlatList mounts several slides eagerly, so entrance animations tied to mount
+ * play off-screen — by the time you swipe to slide two it has already finished
+ * arriving and the screen simply cuts. Tying it to the scroll offset means
+ * each slide assembles itself under your thumb, at whatever speed you swipe,
+ * and follows you back if you swipe the other way.
+ */
 export default function OnboardingScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { completeOnboarding } = useStore();
 
-  const list = useRef<FlatList>(null);
+  const list = useRef<FlatList<Slide>>(null);
+  const scrollX = useSharedValue(0);
   const [index, setIndex] = useState(0);
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollX.value = event.contentOffset.x;
+    },
+  });
 
   const finish = () => {
     completeOnboarding();
@@ -65,9 +86,7 @@ export default function OnboardingScreen() {
     list.current?.scrollToOffset({ offset: (index + 1) * width, animated: true });
   };
 
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setIndex(Math.round(event.nativeEvent.contentOffset.x / width));
-  };
+  const last = index >= SLIDES.length - 1;
 
   return (
     <View style={[styles.container, { backgroundColor: c.canvas, paddingTop: insets.top }]}>
@@ -75,45 +94,20 @@ export default function OnboardingScreen() {
         <Text style={[Type.label, { color: c.textMuted }]}>Skip</Text>
       </Bouncy>
 
-      <FlatList
+      <AnimatedFlatList
         ref={list}
         data={SLIDES}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScroll}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={(event) =>
+          setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
+        }
         keyExtractor={(item) => item.title}
-        renderItem={({ item }) => (
-          <View style={[styles.slide, { width }]}>
-            {/* The art breathes rather than sitting dead while it is read.
-                Slow and shallow: anything faster reads as a loading spinner. */}
-            <MotiView
-              from={{ scale: 0.82, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', damping: 14, mass: 0.9 }}
-              style={[styles.art, { backgroundColor: c.brandSoft }]}>
-              <MotiView
-                from={{ scale: 1 }}
-                animate={{ scale: 1.06 }}
-                transition={{ type: 'timing', duration: 2200, loop: true, repeatReverse: true }}>
-                <Ionicons name={item.icon} size={72} color={c.brandStrong} />
-              </MotiView>
-            </MotiView>
-
-            <MotiView
-              from={{ opacity: 0, translateY: 16 }}
-              animate={{ opacity: 1, translateY: 0 }}
-              transition={{ type: 'timing', duration: 320, delay: 120 }}>
-              <Text style={[Type.display, styles.title, { color: c.text }]}>{item.title}</Text>
-            </MotiView>
-
-            <MotiView
-              from={{ opacity: 0, translateY: 16 }}
-              animate={{ opacity: 1, translateY: 0 }}
-              transition={{ type: 'timing', duration: 320, delay: 220 }}>
-              <Text style={[Type.body, styles.body, { color: c.textMuted }]}>{item.body}</Text>
-            </MotiView>
-          </View>
+        renderItem={({ item, index: slideIndex }) => (
+          <SlideView item={item} index={slideIndex} scrollX={scrollX} />
         )}
       />
 
@@ -134,11 +128,63 @@ export default function OnboardingScreen() {
 
         <Bouncy onPress={next} haptic="medium" style={[styles.cta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>
-            {index >= SLIDES.length - 1 ? 'Start exploring' : 'Next'}
+            {last ? 'Start exploring' : 'Next'}
           </Text>
-          <Ionicons name="arrow-forward" size={18} color={c.onBrand} />
+          <Ionicons name={last ? 'map' : 'arrow-forward'} size={18} color={c.onBrand} />
         </Bouncy>
       </View>
+    </View>
+  );
+}
+
+function SlideView({
+  item,
+  index,
+  scrollX,
+}: {
+  item: Slide;
+  index: number;
+  scrollX: SharedValue<number>;
+}) {
+  const c = useTheme();
+
+  /** The window either side of this slide's own page offset. */
+  const range = [(index - 1) * width, index * width, (index + 1) * width];
+
+  const artStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollX.value, range, [0, 1, 0], Extrapolation.CLAMP),
+    transform: [
+      { scale: interpolate(scrollX.value, range, [0.7, 1, 0.7], Extrapolation.CLAMP) },
+      // Drifts slower than the page itself, so the art sits behind the words
+      // in depth rather than sliding as one flat sheet.
+      { translateX: interpolate(scrollX.value, range, [width * 0.25, 0, -width * 0.25]) },
+    ],
+  }));
+
+  const copyStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollX.value, range, [0, 1, 0], Extrapolation.CLAMP),
+    transform: [
+      { translateY: interpolate(scrollX.value, range, [26, 0, 26], Extrapolation.CLAMP) },
+    ],
+  }));
+
+  return (
+    <View style={[styles.slide, { width }]}>
+      <Animated.View style={[styles.art, { backgroundColor: c.brandSoft }, artStyle]}>
+        {/* Breathes slowly while it is read, so the screen is never quite
+            still. Anything faster reads as a loading spinner. */}
+        <MotiView
+          from={{ scale: 1 }}
+          animate={{ scale: 1.06 }}
+          transition={{ type: 'timing', duration: 2200, loop: true, repeatReverse: true }}>
+          <Ionicons name={item.icon} size={72} color={c.brandStrong} />
+        </MotiView>
+      </Animated.View>
+
+      <Animated.View style={[styles.copy, copyStyle]}>
+        <Text style={[Type.display, styles.title, { color: c.text }]}>{item.title}</Text>
+        <Text style={[Type.body, styles.body, { color: c.textMuted }]}>{item.body}</Text>
+      </Animated.View>
     </View>
   );
 }
@@ -146,7 +192,12 @@ export default function OnboardingScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   skip: { alignSelf: 'flex-end', padding: Space.lg },
-  slide: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: Space.xl, gap: Space.lg },
+  slide: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Space.xl,
+    gap: Space.lg,
+  },
   art: {
     width: 168,
     height: 168,
@@ -155,6 +206,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: Space.md,
   },
+  copy: { gap: Space.lg },
   title: { textAlign: 'center', lineHeight: 38 },
   body: { textAlign: 'center', lineHeight: 22, maxWidth: 320 },
   footer: { paddingHorizontal: Space.xl, gap: Space.xl },

@@ -49,12 +49,22 @@ function RootNavigator() {
 
     const onOnboarding = segments[0] === 'onboarding';
 
+
     if (!onboarded && !onOnboarding) {
       router.replace('/onboarding');
     } else if (onboarded && onOnboarding) {
       router.replace('/(tabs)');
     }
   }, [ready, onboarded, segments, router]);
+
+  /*
+   * Nothing renders until the store knows whether this is a first run.
+   * Otherwise the map mounts, the effect below fires, and a new user watches
+   * the app they have never used flash past on the way to onboarding — the
+   * first thing it ever shows them is a glitch. The splash overlay is still
+   * painted over this, so the wait is not a blank screen.
+   */
+  if (!ready) return null;
 
   return (
     <Stack
