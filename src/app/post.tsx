@@ -9,6 +9,7 @@ import {
 import * as Location from 'expo-location';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import Animated, { FadeInUp } from 'react-native-reanimated';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -74,6 +75,8 @@ export default function PostScreen() {
   const [publishing, setPublishing] = useState(false);
   /** Set to the new listing id once it is live, which shows the celebration. */
   const [published, setPublished] = useState<string | null>(null);
+  /** True once the celebration has played and the next step can appear. */
+  const [choosing, setChoosing] = useState(false);
 
   /**
    * The number arrives late on the path that matters most: signed out, the
@@ -153,38 +156,67 @@ export default function PostScreen() {
   };
 
   if (published) {
+    const reset = () => {
+      setPublished(null);
+      setChoosing(false);
+      setTitle('');
+      setFloor('');
+      setSize('');
+      setErrors({});
+      // Pin, area, rent and contact stay — they repeat per unit.
+    };
+
+    const addPhoto = async () => {
+      const result = await addPhotoToListing(published);
+      if (!result.ok && result.error) Alert.alert('Photo not added', result.error);
+      await refresh();
+      router.replace(`/listing/${published}`);
+    };
+
     return (
       <View style={{ flex: 1, backgroundColor: c.canvas }}>
         <Stack.Screen options={{ headerShown: false }} />
         <Celebration
           title="It's live"
           subtitle="Your flat is on the map. People walking your street can see it now."
-          onDone={() => {
-            Alert.alert('Listing published', 'A photo roughly doubles the calls a flat gets.', [
-              {
-                text: 'Add a photo',
-                onPress: async () => {
-                  const result = await addPhotoToListing(published);
-                  if (!result.ok && result.error) Alert.alert('Photo not added', result.error);
-                  await refresh();
-                  router.replace(`/listing/${published}`);
-                },
-              },
-              { text: 'View listing', onPress: () => router.replace(`/listing/${published}`) },
-              {
-                text: 'Add another flat',
-                onPress: () => {
-                  setPublished(null);
-                  setTitle('');
-                  setFloor('');
-                  setSize('');
-                  setErrors({});
-                  // Pin, area, rent and contact stay — they repeat per unit.
-                },
-              },
-            ]);
-          }}
+          onDone={() => setChoosing(true)}
         />
+
+        {/*
+         * The next step sits under the celebration rather than on top of it in
+         * a system dialog. A dialog steals the moment it is congratulating you
+         * for, and it renders three equal-weight buttons for three choices
+         * that are not equal: adding a photo roughly doubles the calls a flat
+         * gets, so it leads.
+         */}
+        {choosing ? (
+          <Animated.View
+            entering={FadeInUp.springify().damping(18)}
+            style={[styles.published, { paddingBottom: insets.bottom + Space.xl }]}>
+            <Bouncy
+              onPress={addPhoto}
+              haptic="medium"
+              style={[styles.cta, { backgroundColor: c.brand }]}>
+              <Ionicons name="camera" size={19} color={c.onBrand} />
+              <Text style={[Type.label, { color: c.onBrand }]}>Add a photo</Text>
+            </Bouncy>
+            <Text style={[Type.caption, styles.publishedHint, { color: c.textMuted }]}>
+              Flats with a photo get about twice the calls.
+            </Text>
+
+            <Bouncy
+              onPress={() => router.replace(`/listing/${published}`)}
+              style={[styles.secondary, { borderColor: c.border }]}>
+              <Text style={[Type.label, { color: c.text }]}>View listing</Text>
+            </Bouncy>
+
+            <Bouncy onPress={reset} haptic="none" style={styles.tertiary}>
+              <Text style={[Type.label, { color: c.brandStrong }]}>
+                Add another flat in this building
+              </Text>
+            </Bouncy>
+          </Animated.View>
+        ) : null}
       </View>
     );
   }
@@ -427,6 +459,22 @@ function Field({
 }
 
 const styles = StyleSheet.create({
+  published: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: Space.xl,
+    gap: Space.sm,
+  },
+  publishedHint: { textAlign: 'center', marginBottom: Space.sm },
+  secondary: {
+    alignItems: 'center',
+    paddingVertical: Space.lg,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  tertiary: { alignItems: 'center', paddingVertical: Space.md },
   gate: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space.sm, padding: Space.xl },
   gateIcon: {
     width: 64,

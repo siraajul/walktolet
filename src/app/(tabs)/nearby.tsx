@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Linking, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
@@ -39,6 +39,8 @@ export default function NearbyScreen() {
   const { availableListings } = useStore();
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [status, setStatus] = useState<Status>('loading');
+  /** False once the system will no longer show the permission prompt. */
+  const [canAsk, setCanAsk] = useState(true);
   const [radius, setRadius] = useState<Radius_>(1000);
   const watcher = useRef<Location.LocationSubscription | null>(null);
 
@@ -50,8 +52,12 @@ export default function NearbyScreen() {
       return;
     }
 
-    const { status: permission } = await Location.requestForegroundPermissionsAsync();
+    const { status: permission, canAskAgain } = await Location.requestForegroundPermissionsAsync();
     if (permission !== 'granted') {
+      // Once Android records a permanent denial the request returns without
+      // ever showing a prompt, so "Try again" becomes a button that silently
+      // does nothing. Remember which case this is and offer Settings instead.
+      setCanAsk(canAskAgain);
       setStatus('denied');
       return;
     }
@@ -118,8 +124,23 @@ export default function NearbyScreen() {
             ? 'Turn on location services to see flats on the streets around you.'
             : 'Nearby shows to-let flats within walking distance of where you stand.'}
         </Text>
-        <Bouncy onPress={start} style={[styles.cta, { backgroundColor: c.brand }]}>
-          <Text style={[Type.label, { color: c.onBrand }]}>Try again</Text>
+        {canAsk && status !== 'disabled' ? (
+          <Bouncy onPress={start} haptic="medium" style={[styles.cta, { backgroundColor: c.brand }]}>
+            <Text style={[Type.label, { color: c.onBrand }]}>Allow location</Text>
+          </Bouncy>
+        ) : (
+          <Bouncy
+            onPress={() => Linking.openSettings()}
+            haptic="medium"
+            style={[styles.cta, { backgroundColor: c.brand }]}>
+            <Text style={[Type.label, { color: c.onBrand }]}>Open settings</Text>
+          </Bouncy>
+        )}
+
+        {/* Never a dead end: the map answers the same question without
+            needing to know where you are standing. */}
+        <Bouncy onPress={() => router.replace('/(tabs)')} haptic="none" style={styles.secondary}>
+          <Text style={[Type.label, { color: c.brandStrong }]}>Browse the map instead</Text>
         </Bouncy>
       </View>
     );
@@ -228,6 +249,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: Space.sm,
   },
+  secondary: { paddingVertical: Space.md, alignItems: 'center' },
   cta: {
     marginTop: Space.md,
     paddingHorizontal: Space.xl,
