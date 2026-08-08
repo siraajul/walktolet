@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
 import { ListingCard } from '@/components/listing-card';
+import { SkeletonCard } from '@/components/skeleton';
 import { PricePin } from '@/components/price-pin';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
 import { type Listing, isDirectFromOwner, toFeatureCollection } from '@/lib/listings';
@@ -69,7 +70,7 @@ export default function MapScreen() {
   const showPins = zoom >= 13.5;
 
   // Aliased: this screen already has a local focus() for selecting a pin.
-  const { availableListings, focus: searchFocus, setFocus } = useStore();
+  const { availableListings, ready, focus: searchFocus, setFocus } = useStore();
 
   /** Search sets a target area; fly there once, then clear it. */
   useEffect(() => {
@@ -284,9 +285,21 @@ export default function MapScreen() {
         />
       </View>
 
+      {/* Before the first read lands, the rail shows the shape of the answer.
+          An empty map is indistinguishable from "no flats here", which is the
+          worst thing this screen can say when it simply has not loaded. */}
+      {!ready ? (
+        <View
+          style={[styles.rail, styles.skeletonRail, { bottom: insets.bottom + RAIL_OFFSET }]}
+          pointerEvents="none">
+          <SkeletonCard width={CARD_WIDTH} />
+          <SkeletonCard width={CARD_WIDTH} />
+        </View>
+      ) : null}
+
       <FlatList
         ref={rail}
-        data={listings}
+        data={ready ? listings : []}
         horizontal
         keyExtractor={(item) => item.id}
         showsHorizontalScrollIndicator={false}
@@ -366,6 +379,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  skeletonRail: { flexDirection: 'row', gap: CARD_GAP, paddingHorizontal: Space.lg },
   rail: { position: 'absolute', left: 0, right: 0 },
   alertFab: {
     position: 'absolute',

@@ -24,6 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
+import { Celebration } from '@/components/celebration';
 import { TenantPicker } from '@/components/tenant-picker';
 import type { TenantOption } from '@/components/tenant-picker.types';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
@@ -70,6 +71,8 @@ export default function PostScreen() {
   const [serviceCharge, setServiceCharge] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [publishing, setPublishing] = useState(false);
+  /** Set to the new listing id once it is live, which shows the celebration. */
+  const [published, setPublished] = useState<string | null>(null);
 
   /** Parsed rent, so the slider can show what the advance actually costs. */
   const rentNumber = Number(digitsOf(rent)) || 0;
@@ -134,29 +137,47 @@ export default function PostScreen() {
 
     // A landlord usually owns the whole building, so the common next action is
     // another unit at the same pin — not leaving the flow.
-    Alert.alert('Listing published', 'A photo roughly doubles the calls a flat gets.', [
-      {
-        text: 'Add a photo',
-        onPress: async () => {
-          const result = await addPhotoToListing(created.id);
-          if (!result.ok && result.error) Alert.alert('Photo not added', result.error);
-          await refresh();
-          router.replace(`/listing/${created.id}`);
-        },
-      },
-      { text: 'View listing', onPress: () => router.replace(`/listing/${created.id}`) },
-      {
-        text: 'Add another flat',
-        onPress: () => {
-          setTitle('');
-          setFloor('');
-          setSize('');
-          setErrors({});
-          // Pin, area, rent and contact stay — they usually repeat per unit.
-        },
-      },
-    ]);
+    // The celebration plays first, then the choices. Putting a dialog over the
+    // moment would step on the only reward this flow has.
+    setPublished(created.id);
   };
+
+  if (published) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.canvas }}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <Celebration
+          title="It's live"
+          subtitle="Your flat is on the map. People walking your street can see it now."
+          onDone={() => {
+            Alert.alert('Listing published', 'A photo roughly doubles the calls a flat gets.', [
+              {
+                text: 'Add a photo',
+                onPress: async () => {
+                  const result = await addPhotoToListing(published);
+                  if (!result.ok && result.error) Alert.alert('Photo not added', result.error);
+                  await refresh();
+                  router.replace(`/listing/${published}`);
+                },
+              },
+              { text: 'View listing', onPress: () => router.replace(`/listing/${published}`) },
+              {
+                text: 'Add another flat',
+                onPress: () => {
+                  setPublished(null);
+                  setTitle('');
+                  setFloor('');
+                  setSize('');
+                  setErrors({});
+                  // Pin, area, rent and contact stay — they repeat per unit.
+                },
+              },
+            ]);
+          }}
+        />
+      </View>
+    );
+  }
 
   // Posting without an account has nowhere to attach the listing.
   if (!account) {
