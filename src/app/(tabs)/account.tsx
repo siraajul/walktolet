@@ -423,7 +423,7 @@ function SettingsSection() {
         <Divider />
         <SettingRow icon="map-outline" label="Map data" value="OpenStreetMap" />
         <Divider />
-        <SettingRow icon="information-circle-outline" label="Version" value="1.0.3 (4)" />
+        <SettingRow icon="information-circle-outline" label="Version" value="1.0.4 (5)" />
 
         {account ? (
           <>
