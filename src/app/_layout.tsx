@@ -57,9 +57,19 @@ function RootNavigator() {
   }, [ready, onboarded, segments, router]);
 
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+    <Stack
+      screenOptions={{
+        // Native stack animations, so a push is driven by the platform rather
+        // than by JavaScript — the transition stays smooth even when the
+        // arriving screen is busy fetching.
+        animation: 'slide_from_right',
+        animationDuration: 260,
+        gestureEnabled: true,
+      }}>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
+      {/* Onboarding fades: it is the first thing on screen, and sliding it in
+          from the side implies it was pushed from somewhere. */}
+      <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="auth" options={{ presentation: 'modal', headerShown: false }} />
       <Stack.Screen name="post" options={{ title: 'Post a to-let' }} />
       <Stack.Screen name="alerts" options={{ title: 'Alert me about this area' }} />
@@ -74,7 +84,12 @@ function RootNavigator() {
           sheetAllowedDetents: [0.6, 1.0],
         }}
       />
-      <Stack.Screen name="listing/[id]" options={{ title: 'Listing' }} />
+      {/* The detail screen rises from below: it is a closer look at the card
+          just tapped in the rail, not a sideways move to somewhere else. */}
+      <Stack.Screen
+        name="listing/[id]"
+        options={{ title: 'Listing', animation: 'slide_from_bottom' }}
+      />
     </Stack>
   );
 }

@@ -9,8 +9,11 @@ export default function AppTabs() {
   return (
     <NativeTabs
       backgroundColor={colors.surface}
-      indicatorColor={colors.surfaceSunken}
-      labelStyle={{ selected: { color: colors.text } }}>
+      // The selected tab now carries the brand rather than a grey wash, so the
+      // bar reads as part of a bright app instead of a system default.
+      indicatorColor={colors.brandSoft}
+      tintColor={colors.brandStrong}
+      labelStyle={{ selected: { color: colors.brandStrong } }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Map</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
@@ -29,8 +32,10 @@ export default function AppTabs() {
 
       <NativeTabs.Trigger name="account">
         <NativeTabs.Trigger.Label>Account</NativeTabs.Trigger.Label>
+        {/* Was the map's house icon — two tabs sharing a glyph gives the eye
+            nothing to navigate by. */}
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/home.png')}
+          src={require('@/assets/images/tabIcons/account.png')}
           renderingMode="template"
         />
       </NativeTabs.Trigger>

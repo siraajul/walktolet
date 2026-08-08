@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MotiView } from 'moti';
+
 import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { useStore } from '@/lib/store';
@@ -83,11 +85,34 @@ export default function OnboardingScreen() {
         keyExtractor={(item) => item.title}
         renderItem={({ item }) => (
           <View style={[styles.slide, { width }]}>
-            <View style={[styles.art, { backgroundColor: c.brandSoft }]}>
-              <Ionicons name={item.icon} size={72} color={c.brandStrong} />
-            </View>
-            <Text style={[Type.display, styles.title, { color: c.text }]}>{item.title}</Text>
-            <Text style={[Type.body, styles.body, { color: c.textMuted }]}>{item.body}</Text>
+            {/* The art breathes rather than sitting dead while it is read.
+                Slow and shallow: anything faster reads as a loading spinner. */}
+            <MotiView
+              from={{ scale: 0.82, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', damping: 14, mass: 0.9 }}
+              style={[styles.art, { backgroundColor: c.brandSoft }]}>
+              <MotiView
+                from={{ scale: 1 }}
+                animate={{ scale: 1.06 }}
+                transition={{ type: 'timing', duration: 2200, loop: true, repeatReverse: true }}>
+                <Ionicons name={item.icon} size={72} color={c.brandStrong} />
+              </MotiView>
+            </MotiView>
+
+            <MotiView
+              from={{ opacity: 0, translateY: 16 }}
+              animate={{ opacity: 1, translateY: 0 }}
+              transition={{ type: 'timing', duration: 320, delay: 120 }}>
+              <Text style={[Type.display, styles.title, { color: c.text }]}>{item.title}</Text>
+            </MotiView>
+
+            <MotiView
+              from={{ opacity: 0, translateY: 16 }}
+              animate={{ opacity: 1, translateY: 0 }}
+              transition={{ type: 'timing', duration: 320, delay: 220 }}>
+              <Text style={[Type.body, styles.body, { color: c.textMuted }]}>{item.body}</Text>
+            </MotiView>
           </View>
         )}
       />
@@ -95,15 +120,14 @@ export default function OnboardingScreen() {
       <View style={[styles.footer, { paddingBottom: insets.bottom + Space.xl }]}>
         <View style={styles.dots}>
           {SLIDES.map((slide, dotIndex) => (
-            <View
+            <MotiView
               key={slide.title}
-              style={[
-                styles.dot,
-                {
-                  backgroundColor: dotIndex === index ? c.brand : c.border,
-                  width: dotIndex === index ? 22 : 8,
-                },
-              ]}
+              animate={{
+                backgroundColor: dotIndex === index ? c.brand : c.border,
+                width: dotIndex === index ? 22 : 8,
+              }}
+              transition={{ type: 'spring', damping: 18, mass: 0.7 }}
+              style={styles.dot}
             />
           ))}
         </View>
