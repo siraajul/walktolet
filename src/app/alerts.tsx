@@ -94,7 +94,10 @@ export default function CreateAlertScreen() {
           so we can reach you when one appears — it also keeps your saved flats.
         </Text>
         <Bouncy
-          onPress={() => router.replace('/auth')}
+          // push, not replace: replacing this screen threw away the
+          // coordinates the map had already handed it, so signing in landed
+          // back on the map and the area had to be found all over again.
+          onPress={() => router.push('/auth')}
           style={[styles.cta, styles.gateCta, { backgroundColor: c.brand }]}>
           <Text style={[Type.label, { color: c.onBrand }]}>Create account</Text>
         </Bouncy>

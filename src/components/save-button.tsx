@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   type SharedValue,
@@ -55,6 +55,12 @@ export function SaveButton({
   const { account, isSaved, toggleSaved } = useStore();
 
   const saved = isSaved(listingId);
+  /**
+   * Set when a signed-out tap sent someone to sign in. The whole point of the
+   * tap was to save this flat; without remembering it they come back to an
+   * empty star and have to find and tap it again.
+   */
+  const [pending, setPending] = useState(false);
 
   const scale = useSharedValue(1);
   const burst = useSharedValue(0);
@@ -64,6 +70,20 @@ export function SaveButton({
   useEffect(() => {
     scale.value = withSpring(1, Spring.settle);
   }, [saved, scale]);
+
+  // Finish the save the moment an account exists.
+  useEffect(() => {
+    if (!pending || !account) return;
+
+    setPending(false);
+    if (!isSaved(listingId)) {
+      celebrate();
+      void toggleSaved(listingId);
+    }
+    // celebrate and isSaved are stable enough for this one-shot; adding them
+    // would re-run the save every time the saved set changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, account, listingId]);
 
   const starStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -86,7 +106,13 @@ export function SaveButton({
     if (!account) {
       Alert.alert('Save this flat?', 'Your saved flats and area alerts live in your account.', [
         { text: 'Not now', style: 'cancel' },
-        { text: 'Sign in', onPress: () => router.push('/auth') },
+        {
+          text: 'Sign in',
+          onPress: () => {
+            setPending(true);
+            router.push('/auth');
+          },
+        },
       ]);
       return;
     }

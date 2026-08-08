@@ -8,7 +8,7 @@ import {
 } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import { Stack, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -66,6 +66,7 @@ export default function PostScreen() {
   const [size, setSize] = useState('');
   const [tenantType, setTenantType] = useState<TenantType>('family');
   const [contact, setContact] = useState(account?.phone ?? '');
+  const contactTouched = useRef(false);
   const [floor, setFloor] = useState('');
   const [advanceMonths, setAdvanceMonths] = useState(1);
   const [serviceCharge, setServiceCharge] = useState('');
@@ -73,6 +74,15 @@ export default function PostScreen() {
   const [publishing, setPublishing] = useState(false);
   /** Set to the new listing id once it is live, which shows the celebration. */
   const [published, setPublished] = useState<string | null>(null);
+
+  /**
+   * The number arrives late on the path that matters most: signed out, the
+   * initial state was captured as empty, and signing in from the gate below
+   * never updated it. Only fill a field the owner has not typed into.
+   */
+  useEffect(() => {
+    if (!contactTouched.current && account?.phone) setContact(account.phone);
+  }, [account?.phone]);
 
   /** Parsed rent, so the slider can show what the advance actually costs. */
   const rentNumber = Number(digitsOf(rent)) || 0;
@@ -343,7 +353,17 @@ export default function PostScreen() {
           </View>
         ) : null}
 
-        <Field error={errors.contact} label="Contact number" value={contact} onChange={setContact} placeholder="01XXXXXXXXX" numeric />
+        <Field
+          error={errors.contact}
+          label="Contact number"
+          value={contact}
+          onChange={(next) => {
+            contactTouched.current = true;
+            setContact(next);
+          }}
+          placeholder="01XXXXXXXXX"
+          numeric
+        />
 
         {Object.keys(errors).length > 0 ? (
           <View style={[styles.error, { backgroundColor: c.surfaceSunken }]}>
