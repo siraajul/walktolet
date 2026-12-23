@@ -109,7 +109,7 @@ describe('notificationKey', () => {
 
 describe('describeAlert', () => {
   it('summarises radius alone when nothing else is set', () => {
-    expect(describeAlert(alert())).toBe('within 1.0 km');
+    expect(describeAlert(alert())).toBe('within 1 km');
   });
 
   it('lists every active criterion', () => {

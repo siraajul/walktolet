@@ -7,6 +7,7 @@ import { StyleSheet, Text } from 'react-native';
 import { Bouncy } from '@/components/bouncy';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { fetchGoogleProfile, googleAuthConfig, type GoogleProfile } from '@/lib/google-auth';
+import { t } from '@/lib/i18n';
 
 /**
  * Isolated so `expo-auth-session` — and its native `expo-crypto` dependency —
@@ -48,7 +49,7 @@ export function GoogleSignIn({
         if (cancelled) return;
 
         if (profile) onSignedIn(profile);
-        else onError('Could not read your Google profile. Use your email instead.');
+        else onError(t('Could not read your Google profile. Use your email instead.'));
       } finally {
         if (!cancelled) setBusy(false);
       }
@@ -66,7 +67,7 @@ export function GoogleSignIn({
       style={[styles.button, { backgroundColor: c.surface, borderColor: c.border }]}>
       <Ionicons name="logo-google" size={19} color={c.text} />
       <Text style={[Type.label, { color: c.text }]}>
-        {busy ? 'Signing in…' : 'Continue with Google'}
+        {busy ? t('Signing in…') : t('Continue with Google')}
       </Text>
     </Bouncy>
   );
@@ -78,8 +79,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: Space.sm,
-    paddingVertical: Space.lg,
+    minHeight: 54,
     borderRadius: Radius.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
   },
 });

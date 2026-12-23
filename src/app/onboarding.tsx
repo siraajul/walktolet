@@ -1,223 +1,425 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { MotiView } from 'moti';
-import { useRef, useState } from 'react';
-import { Dimensions, FlatList, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  Extrapolation,
-  interpolate,
-  useAnimatedScrollHandler,
-  useAnimatedStyle,
-  useSharedValue,
-  type SharedValue,
-} from 'react-native-reanimated';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeInLeft, FadeInRight, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
+import { BudgetSlider } from '@/components/budget-slider';
+import { HangingSign, SignLettering } from '@/components/hanging-sign';
+import { STREET_HEIGHT, StreetScene } from '@/components/street-scene';
+import { Button, type IconName, StepProgress } from '@/components/ui/kit';
+import { WalkRadar } from '@/components/walk-radar';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
+import { Timing } from '@/constants/motion';
+import { AREAS } from '@/lib/areas';
+import { formatBudget, matchesFilters } from '@/lib/filters';
+import type { Listing } from '@/lib/listings';
+import { useLanguage } from '@/hooks/use-language';
 import { useStore } from '@/lib/store';
+import { getLanguage, msg, plural, t } from '@/lib/i18n';
 
-const { width } = Dimensions.get('window');
-
-const SLIDES = [
-  {
-    icon: 'map-outline',
-    title: 'To-Let signs,\non a map',
-    body: 'Every available flat pinned to the building it is actually in — not a list of area names.',
-  },
-  {
-    icon: 'walk-outline',
-    title: 'Find what is\naround you',
-    body: 'Standing on a road in Dhanmondi? See what is free within a few minutes walk, sorted by distance.',
-  },
-  {
-    icon: 'star-outline',
-    title: 'Save it,\nor watch for it',
-    body: 'Star the flats worth a second look. Watch an area and hear the moment something opens there.',
-  },
-  {
-    icon: 'home-outline',
-    title: 'Own a flat?\nPin it yourself',
-    body: 'The same account drops a pin at your building and puts your listing on the map.',
-  },
-] as const;
-
-type Slide = (typeof SLIDES)[number];
-
-const AnimatedFlatList = Animated.createAnimatedComponent(FlatList<Slide>);
+const STEPS = ['who', 'budget', 'area', 'location'] as const;
+type Step = 'welcome' | (typeof STEPS)[number];
 
 /**
  * First run.
  *
- * The motion is driven by scroll position rather than by mounting, which is
- * the whole difference between smooth and stepwise here. A horizontal
- * FlatList mounts several slides eagerly, so entrance animations tied to mount
- * play off-screen — by the time you swipe to slide two it has already finished
- * arriving and the screen simply cuts. Tying it to the scroll offset means
- * each slide assembles itself under your thumb, at whatever speed you swipe,
- * and follows you back if you swipe the other way.
+ * It used to be four slides describing the app. This asks four questions
+ * instead, and every answer is used: tenant type and budget become the map's
+ * filters, the area is where the map opens, and location is asked for on the
+ * screen that explains it. By the last step the map is already theirs.
+ *
+ * Someone letting a flat needs none of that, so they branch off on the first
+ * screen and go straight to pinning their building.
  */
 export default function OnboardingScreen() {
-  const c = useTheme();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { completeOnboarding } = useStore();
+  const { completeOnboarding, setFocus } = useStore();
+  const [step, setStep] = useState<Step>('welcome');
+  const [area, setArea] = useState<string | null>(null);
+  /** Which way the last move went, so a step leaves the way it came. */
+  const [forward, setForward] = useState(true);
 
-  const list = useRef<FlatList<Slide>>(null);
-  const scrollX = useSharedValue(0);
-  const [index, setIndex] = useState(0);
+  const go = (next: Step, ahead = true) => {
+    setForward(ahead);
+    setStep(next);
+  };
 
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollX.value = event.contentOffset.x;
-    },
+  const back = () => {
+    const index = STEPS.indexOf(step as (typeof STEPS)[number]);
+    go(index <= 0 ? 'welcome' : STEPS[index - 1], false);
+  };
+
+  // Android's back button should undo one answer, not close the app.
+  const backRef = useRef(back);
+  useEffect(() => {
+    backRef.current = back;
   });
+  useEffect(() => {
+    if (step === 'welcome') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      backRef.current();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [step]);
 
-  const finish = () => {
+  const finish = (areaName: string | null = area) => {
+    const chosen = AREAS.find((candidate) => candidate.name === areaName);
+    if (chosen) setFocus({ label: chosen.name, lat: chosen.lat, lng: chosen.lng });
+    // The root layout swaps onboarding for the tabs when this flips.
     completeOnboarding();
-    router.replace('/(tabs)');
   };
 
-  const next = () => {
-    if (index >= SLIDES.length - 1) {
-      finish();
-      return;
-    }
-    list.current?.scrollToOffset({ offset: (index + 1) * width, animated: true });
+  const letAFlat = () => {
+    completeOnboarding();
+    // After the swap, so the map is underneath when they come back.
+    setTimeout(() => router.push('/post'), 350);
   };
 
-  const last = index >= SLIDES.length - 1;
+  if (step === 'welcome') {
+    return <Welcome onFind={() => go('who')} onLet={letAFlat} onSignIn={() => router.push('/auth')} />;
+  }
 
   return (
-    <View style={[styles.container, { backgroundColor: c.canvas, paddingTop: insets.top }]}>
-      <Bouncy onPress={finish} style={styles.skip} hitSlop={10}>
-        <Text style={[Type.label, { color: c.textMuted }]}>Skip</Text>
-      </Bouncy>
+    <Question
+      key={step}
+      step={step}
+      forward={forward}
+      area={area}
+      onArea={setArea}
+      onBack={back}
+      onSkip={() => finish()}
+      onNext={() => {
+        const index = STEPS.indexOf(step);
+        if (index === STEPS.length - 1) finish();
+        else go(STEPS[index + 1]);
+      }}
+    />
+  );
+}
 
-      <AnimatedFlatList
-        ref={list}
-        data={SLIDES}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        onMomentumScrollEnd={(event) =>
-          setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
-        }
-        keyExtractor={(item) => item.title}
-        renderItem={({ item, index: slideIndex }) => (
-          <SlideView item={item} index={slideIndex} scrollX={scrollX} />
-        )}
-      />
+/** Always sign-yellow, in both themes: this screen is the board. */
+function Welcome({
+  onFind,
+  onLet,
+  onSignIn,
+}: {
+  onFind: () => void;
+  onLet: () => void;
+  onSignIn: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const street = (STREET_HEIGHT * width) / 390;
+  const board = Math.min(246, width * 0.62);
+  const compact = height < 740;
+  const { language, choose } = useLanguage();
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + Space.xl }]}>
-        <View style={styles.dots}>
-          {SLIDES.map((slide, dotIndex) => (
-            <MotiView
-              key={slide.title}
-              animate={{
-                backgroundColor: dotIndex === index ? c.brand : c.border,
-                width: dotIndex === index ? 22 : 8,
-              }}
-              transition={{ type: 'spring', damping: 18, mass: 0.7 }}
-              style={styles.dot}
-            />
-          ))}
-        </View>
+  return (
+    <View style={styles.welcome}>
+      <StatusBar style="dark" />
 
-        <Bouncy onPress={next} haptic="medium" style={[styles.cta, { backgroundColor: c.brand }]}>
-          <Text style={[Type.label, { color: c.onBrand }]}>
-            {last ? 'Start exploring' : 'Next'}
-          </Text>
-          <Ionicons name={last ? 'map' : 'arrow-forward'} size={18} color={c.onBrand} />
+      <View style={[styles.welcomeTop, { paddingTop: insets.top + Space.sm }]}>
+        <Text style={[Type.title, { color: INK }]}>WalkToLet</Text>
+        <View style={{ flex: 1 }} />
+        <Bouncy onPress={() => choose(language === 'en' ? 'bn' : 'en')} hitSlop={12} style={styles.language}>
+          <Text style={[Type.label, { color: INK }]}>{language === 'en' ? 'বাংলা' : 'English'}</Text>
         </Bouncy>
+        <Bouncy onPress={onSignIn} hitSlop={12}>
+          <Text style={[Type.label, { color: INK }]}>{t('Sign in')}</Text>
+        </Bouncy>
+      </View>
+
+      <View style={styles.scene}>
+        <View style={styles.signs}>
+          <HangingSign width={board} cord={compact ? 40 : 64} delay={350} swing={11} colors={{ board: INK, cord: INK }}>
+            <SignLettering size={board * 0.21} color={SIGN} />
+          </HangingSign>
+        </View>
+        <View style={[styles.street, { height: street }]}>
+          <StreetScene width={width} />
+        </View>
+      </View>
+
+      <View style={[styles.panel, { paddingBottom: insets.bottom + Space.lg }]}>
+        <Text style={[Type.hero, { color: '#FFFFFF' }]} accessibilityRole="header">
+          {t('To-Let signs,\nwithout the walk.')}
+        </Text>
+        <Text style={[Type.body, { color: '#CFCABA' }]}>
+          {t('Dhaka’s To-Let boards on one map, each pinned to the gate it hangs on.')}
+        </Text>
+        <View style={{ gap: Space.xs, marginTop: Space.sm }}>
+          <Button label={t('Find a flat')} onPress={onFind} />
+          <Bouncy onPress={onLet} style={styles.letButton}>
+            <Text style={[Type.label, { color: '#FFFFFF' }]}>{t('I have a flat to let')}</Text>
+          </Bouncy>
+        </View>
       </View>
     </View>
   );
 }
 
-function SlideView({
-  item,
-  index,
-  scrollX,
+const COPY: Record<(typeof STEPS)[number], { title: string; body: string }> = {
+  who: { title: msg('Who’s moving in?'), body: msg('Most owners let to one or the other, so this rules out wasted calls.') },
+  budget: { title: msg('What’s your limit?'), body: msg('Monthly rent, before service charge.') },
+  area: { title: msg('Where are you looking?'), body: msg('The map opens here. You can roam anywhere after.') },
+  location: {
+    title: msg('See what’s a walk away'),
+    body: msg('With your location on, flats are sorted by how many minutes away they are on foot.'),
+  },
+};
+
+function Question({
+  step,
+  forward,
+  area,
+  onArea,
+  onNext,
+  onBack,
+  onSkip,
 }: {
-  item: Slide;
-  index: number;
-  scrollX: SharedValue<number>;
+  step: (typeof STEPS)[number];
+  forward: boolean;
+  area: string | null;
+  onArea: (name: string | null) => void;
+  onNext: () => void;
+  onBack: () => void;
+  onSkip: () => void;
 }) {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const { filters, setFilters, availableListings, matchingListings } = useStore();
+  const [asking, setAsking] = useState(false);
+  const Enter = forward ? FadeInRight : FadeInLeft;
 
-  /** The window either side of this slide's own page offset. */
-  const range = [(index - 1) * width, index * width, (index + 1) * width];
+  const allowLocation = async () => {
+    setAsking(true);
+    try {
+      await Location.requestForegroundPermissionsAsync();
+    } finally {
+      setAsking(false);
+      // Either answer moves on. Nearby explains itself again if it was a no.
+      onNext();
+    }
+  };
 
-  const artStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollX.value, range, [0, 1, 0], Extrapolation.CLAMP),
-    transform: [
-      { scale: interpolate(scrollX.value, range, [0.7, 1, 0.7], Extrapolation.CLAMP) },
-      // Drifts slower than the page itself, so the art sits behind the words
-      // in depth rather than sliding as one flat sheet.
-      { translateX: interpolate(scrollX.value, range, [width * 0.25, 0, -width * 0.25]) },
-    ],
-  }));
-
-  const copyStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollX.value, range, [0, 1, 0], Extrapolation.CLAMP),
-    transform: [
-      { translateY: interpolate(scrollX.value, range, [26, 0, 26], Extrapolation.CLAMP) },
-    ],
-  }));
+  const showCount = availableListings.length > 0 && (step === 'who' || step === 'budget');
 
   return (
-    <View style={[styles.slide, { width }]}>
-      <Animated.View style={[styles.art, { backgroundColor: c.brandSoft }, artStyle]}>
-        {/* Breathes slowly while it is read, so the screen is never quite
-            still. Anything faster reads as a loading spinner. */}
-        <MotiView
-          from={{ scale: 1 }}
-          animate={{ scale: 1.06 }}
-          transition={{ type: 'timing', duration: 2200, loop: true, repeatReverse: true }}>
-          <Ionicons name={item.icon} size={72} color={c.brandStrong} />
-        </MotiView>
+    <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top + Space.sm }}>
+      <View style={styles.header}>
+        <Bouncy onPress={onBack} hitSlop={12} accessibilityLabel={t('Back')}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Bouncy>
+        <StepProgress step={STEPS.indexOf(step)} total={STEPS.length} />
+        <Bouncy onPress={onSkip} hitSlop={12}>
+          <Text style={[Type.label, { color: c.textMuted }]}>{t('Skip')}</Text>
+        </Bouncy>
+      </View>
+
+      <Animated.View
+        entering={Enter.duration(Timing.base.duration).easing(Timing.base.easing)}
+        exiting={FadeOut.duration(90)}
+        style={{ flex: 1 }}>
+        <ScrollView
+          contentContainerStyle={styles.question}
+          showsVerticalScrollIndicator={false}
+          bounces={false}>
+          <View style={{ gap: Space.sm }}>
+            <Text style={[Type.display, { color: c.text }]} accessibilityRole="header">
+              {t(COPY[step].title)}
+            </Text>
+            <Text style={[Type.body, { color: c.textMuted }]}>{t(COPY[step].body)}</Text>
+          </View>
+
+          {step === 'who' ? (
+            <WhoChoice value={filters.tenantType} onChange={(tenantType) => setFilters({ tenantType })} />
+          ) : null}
+
+          {step === 'budget' ? (
+            <View style={{ gap: Space.xl, paddingTop: Space.xl }}>
+              <Text style={[Type.hero, styles.budget, { color: c.text }]}>
+                {formatBudget(filters.maxRent)}
+              </Text>
+              <BudgetSlider
+                value={filters.maxRent}
+                onChange={(maxRent) => setFilters({ maxRent })}
+                // Before the budget is applied, or the bars would vanish as
+                // you drag past them.
+                listings={availableListings.filter((listing) =>
+                  matchesFilters(listing, { ...filters, maxRent: null })
+                )}
+              />
+            </View>
+          ) : null}
+
+          {step === 'area' ? <AreaChoice value={area} onChange={onArea} /> : null}
+
+          {step === 'location' ? (
+            <View style={styles.radar}>
+              <WalkRadar />
+            </View>
+          ) : null}
+        </ScrollView>
       </Animated.View>
 
-      <Animated.View style={[styles.copy, copyStyle]}>
-        <Text style={[Type.display, styles.title, { color: c.text }]}>{item.title}</Text>
-        <Text style={[Type.body, styles.body, { color: c.textMuted }]}>{item.body}</Text>
-      </Animated.View>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + Space.lg }]}>
+        {showCount ? (
+          <Text style={[Type.label, styles.count, { color: c.text }]} accessibilityLiveRegion="polite">
+            {matchingListings.length === 0
+              ? t('Nothing matches yet. You can set an alert.')
+              : plural(matchingListings.length, '{n} flat matches so far', '{n} flats match so far')}
+          </Text>
+        ) : null}
+
+        {step === 'location' ? (
+          <>
+            <Button label={t('Use my location')} icon="locate" onPress={allowLocation} loading={asking} />
+            <Button label={t('Not now')} variant="plain" onPress={onNext} />
+          </>
+        ) : (
+          <Button
+            label={step === 'area' && !area ? t('Show me all of Dhaka') : t('Continue')}
+            onPress={onNext}
+          />
+        )}
+      </View>
     </View>
   );
 }
 
+const WHO: { key: Listing['tenantType']; title: string; body: string; icon: IconName }[] = [
+  { key: 'family', title: msg('A family'), body: msg('Including couples'), icon: 'home' },
+  { key: 'bachelor', title: msg('Bachelors'), body: msg('On your own, sharing, or a mess seat'), icon: 'people' },
+  { key: 'any', title: msg('Show me everything'), body: msg('I’ll sort it out with the owner'), icon: 'albums' },
+];
+
+function WhoChoice({
+  value,
+  onChange,
+}: {
+  value: Listing['tenantType'];
+  onChange: (next: Listing['tenantType']) => void;
+}) {
+  const c = useTheme();
+
+  return (
+    <View style={{ gap: Space.md }} accessibilityRole="radiogroup">
+      {WHO.map((option) => {
+        const active = option.key === value;
+        return (
+          <Bouncy
+            key={option.key}
+            onPress={() => onChange(option.key)}
+            haptic="select"
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active }}
+            style={[
+              styles.who,
+              {
+                backgroundColor: active ? c.brand : c.surface,
+                borderColor: active ? c.brand : c.border,
+              },
+            ]}>
+            <Ionicons name={option.icon} size={26} color={active ? c.onBrand : c.text} />
+            <View style={{ flex: 1 }}>
+              <Text style={[Type.title, { color: active ? c.onBrand : c.text }]}>{t(option.title)}</Text>
+              <Text style={[Type.caption, { color: active ? c.onBrand : c.textMuted }]}>
+                {t(option.body)}
+              </Text>
+            </View>
+            <Ionicons
+              name={active ? 'checkmark-circle' : 'ellipse-outline'}
+              size={24}
+              color={active ? c.onBrand : c.border}
+            />
+          </Bouncy>
+        );
+      })}
+    </View>
+  );
+}
+
+function AreaChoice({ value, onChange }: { value: string | null; onChange: (next: string | null) => void }) {
+  const c = useTheme();
+
+  return (
+    <View style={styles.areas}>
+      {AREAS.map((option) => {
+        const active = option.name === value;
+        return (
+          <Bouncy
+            key={option.name}
+            onPress={() => onChange(active ? null : option.name)}
+            haptic="select"
+            accessibilityState={{ selected: active }}
+            style={[
+              styles.area,
+              {
+                backgroundColor: active ? c.brand : c.surface,
+                borderColor: active ? c.brand : c.border,
+              },
+            ]}>
+            <Text style={[Type.label, { color: active ? c.onBrand : c.text }]} numberOfLines={1}>
+              {getLanguage() === 'bn' ? option.bangla : option.name}
+            </Text>
+            <Text style={[styles.bangla, { color: active ? c.onBrand : c.textMuted }]} numberOfLines={1}>
+              {getLanguage() === 'bn' ? option.name : option.bangla}
+            </Text>
+          </Bouncy>
+        );
+      })}
+    </View>
+  );
+}
+
+const INK = '#16130C';
+const SIGN = '#FFC91F';
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  skip: { alignSelf: 'flex-end', padding: Space.lg },
-  slide: {
+  welcome: { flex: 1, backgroundColor: SIGN },
+  welcomeTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Space.xl,
     gap: Space.lg,
+    paddingHorizontal: Space.xl,
   },
-  art: {
-    width: 168,
-    height: 168,
-    borderRadius: Radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Space.md,
-  },
-  copy: { gap: Space.lg },
-  title: { textAlign: 'center', lineHeight: 38 },
-  body: { textAlign: 'center', lineHeight: 22, maxWidth: 320 },
-  footer: { paddingHorizontal: Space.xl, gap: Space.xl },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: Space.sm },
-  dot: { height: 8, borderRadius: Radius.pill },
-  cta: {
+  language: { borderWidth: 1.5, borderColor: INK, borderRadius: Radius.pill, paddingHorizontal: Space.md, paddingVertical: 3 },
+  scene: { flex: 1, justifyContent: 'flex-end', overflow: 'hidden' },
+  signs: { ...StyleSheet.absoluteFill, alignItems: 'center', paddingTop: Space.xl, zIndex: 1 },
+  street: { justifyContent: 'flex-end', marginBottom: -1 },
+  panel: { backgroundColor: INK, paddingHorizontal: Space.xl, paddingTop: Space.xl, gap: Space.md },
+  letButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center' },
+
+  header: { flexDirection: 'row', alignItems: 'center', gap: Space.lg, paddingHorizontal: Space.xl, height: 44 },
+  question: { flexGrow: 1, paddingHorizontal: Space.xl, paddingTop: Space.xl, paddingBottom: Space.lg, gap: Space.xl },
+  budget: { textAlign: 'center' },
+  radar: { flex: 1, justifyContent: 'center' },
+  footer: { paddingHorizontal: Space.xl, paddingTop: Space.md, gap: Space.sm },
+  count: { textAlign: 'center', paddingBottom: Space.xs },
+
+  who: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space.sm,
-    paddingVertical: Space.lg,
-    borderRadius: Radius.md,
+    gap: Space.lg,
+    padding: Space.lg,
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
   },
+  areas: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
+  area: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+  },
+  bangla: { fontFamily: 'HindSiliguri_700Bold', fontSize: 13, lineHeight: 21 },
 });

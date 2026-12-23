@@ -67,4 +67,7 @@ export function staggerDelay(index: number): number {
 export const ENTER_OFFSET = 18;
 
 /** Scale a pressable shrinks to. Small enough to feel, too small to notice. */
-export const PRESS_SCALE = 0.96;
+export const PRESS_SCALE = 0.97;
+
+/** A hung board losing its swing: slow, and badly damped on purpose. */
+export const SWING = spring(1500, 0.82);

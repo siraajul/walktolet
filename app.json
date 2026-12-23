@@ -14,7 +14,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFC91F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -31,6 +31,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "WalkToLet uses your location to show to-let flats on the streets around you."
@@ -39,12 +47,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0D9488",
+          "backgroundColor": "#FFC91F",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 180,
           "resizeMode": "contain",
           "dark": {
-            "backgroundColor": "#0C0A09",
+            "backgroundColor": "#12110D",
             "image": "./assets/images/splash-icon-dark.png",
             "imageWidth": 180
           }
@@ -54,11 +62,16 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "WalkToLet needs your photos so you can add pictures of the flat you are letting."
+          "photosPermission": "WalkToLet needs your photos so you can add pictures of the flat you are letting.",
+          "cameraPermission": "WalkToLet uses the camera to photograph To-Let signs and flats you are letting.",
+          "microphonePermission": false
         }
       ],
       "./plugins/with-release-signing",
-      "./plugins/with-no-push-entitlement"
+      "./plugins/with-no-push-entitlement",
+      "./plugins/with-text-measured-as-drawn",
+      ["./plugins/with-app-accent", { "light": "#16130C", "dark": "#FFC91F" }],
+      "./plugins/with-link-after-kill"
     ],
     "experiments": {
       "typedRoutes": true,

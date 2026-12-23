@@ -1,4 +1,6 @@
+import { placeName } from '@/lib/places';
 import { type Listing, distanceMeters, formatDistance, formatRentFull } from '@/lib/listings';
+import { plural, t } from '@/lib/i18n';
 
 /**
  * A standing search for a tenant who looked and found nothing.
@@ -68,11 +70,11 @@ export function matchesAlert(alert: Alert, listing: Listing): boolean {
 
 /** One-line summary of what an alert watches, for the alerts list. */
 export function describeAlert(alert: Alert): string {
-  const parts = [`within ${formatDistance(alert.radiusM)}`];
+  const parts = [t('within {distance}', { distance: formatDistance(alert.radiusM) })];
 
-  if (alert.maxRent !== undefined) parts.push(`under ${formatRentFull(alert.maxRent)}`);
-  if (alert.minBeds !== undefined) parts.push(`${alert.minBeds}+ beds`);
-  if (alert.tenantType && alert.tenantType !== 'any') parts.push(`${alert.tenantType} only`);
+  if (alert.maxRent !== undefined) parts.push(t('under {rent}', { rent: formatRentFull(alert.maxRent) }));
+  if (alert.minBeds !== undefined) parts.push(t('{n}+ beds', { n: alert.minBeds }));
+  if (alert.tenantType && alert.tenantType !== 'any') parts.push(alert.tenantType === 'family' ? t('family only') : t('bachelor only'));
 
   return parts.join(' · ');
 }
@@ -80,7 +82,22 @@ export function describeAlert(alert: Alert): string {
 export function alertNotificationBody(alert: Alert, listing: Listing): string {
   const distance = distanceMeters(alert.lat, alert.lng, listing.lat, listing.lng);
 
-  return `${formatRentFull(listing.rent)} · ${listing.beds} bed in ${listing.area}, ${formatDistance(
-    distance
-  )} from your ${alert.label} alert.`;
+  return t('{rent} · {beds} in {area}, {distance} from your {alert} alert.', {
+    rent: formatRentFull(listing.rent),
+    beds: plural(listing.beds, '{n} bed', '{n} beds'),
+    area: placeName(listing.area),
+    distance: formatDistance(distance),
+    alert: placeName(alert.label),
+  });
+}
+
+/** The watched area as a map shape. A flat-earth circle is exact enough at 5 km. */
+export function alertArea(lat: number, lng: number, radiusM: number): GeoJSON.Feature<GeoJSON.Polygon> {
+  const latDegrees = radiusM / 111_320;
+  const lngDegrees = latDegrees / Math.cos((lat * Math.PI) / 180);
+  const ring = Array.from({ length: 65 }, (_, index) => {
+    const angle = ((index % 64) / 64) * 2 * Math.PI;
+    return [lng + lngDegrees * Math.cos(angle), lat + latDegrees * Math.sin(angle)];
+  });
+  return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } };
 }

@@ -16,6 +16,7 @@ import Animated, {
 import { Radius, Shadow, useTheme } from '@/constants/design';
 import { Spring, Timing } from '@/constants/motion';
 import { useStore } from '@/lib/store';
+import { t } from '@/lib/i18n';
 
 /**
  * Star toggle for shortlisting a flat.
@@ -71,14 +72,12 @@ export function SaveButton({
   const celebrate = () => {
     // Overshoot then settle. The dip first makes the pop read as a release
     // rather than a jump.
-    scale.value = withSequence(
-      withTiming(0.8, Timing.instant),
-      withSpring(1.25, Spring.pop),
-      withSpring(1, Spring.enter)
+    scale.set(
+      withSequence(withTiming(0.8, Timing.instant), withSpring(1.25, Spring.pop), withSpring(1, Spring.enter))
     );
 
-    burst.value = 0;
-    burst.value = withDelay(60, withTiming(1, { duration: 420 }));
+    burst.set(0);
+    burst.set(withDelay(60, withTiming(1, { duration: 420 })));
 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
   };
@@ -86,7 +85,7 @@ export function SaveButton({
   // Catches the case where the star changes without this button being the
   // cause — unsaving from the account screen while the card is on screen.
   useEffect(() => {
-    scale.value = withSpring(1, Spring.settle);
+    scale.set(withSpring(1, Spring.settle));
   }, [saved, scale]);
 
   // Finish the save the moment an account exists.
@@ -102,14 +101,14 @@ export function SaveButton({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account]);
 
-  const starStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const starStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
   const press = () => {
     if (!account) {
-      Alert.alert('Save this flat?', 'Your saved flats and area alerts live in your account.', [
-        { text: 'Not now', style: 'cancel' },
+      Alert.alert(t('Save this flat?'), t('Your saved flats and area alerts live in your account.'), [
+        { text: t('Not now'), style: 'cancel' },
         {
-          text: 'Sign in',
+          text: t('Sign in'),
           onPress: () => {
             pending.current = true;
             router.push('/auth');
@@ -120,8 +119,7 @@ export function SaveButton({
     }
 
     if (saved) {
-      // eslint-disable-next-line react-hooks/immutability
-      scale.value = withSequence(withTiming(0.85, Timing.instant), withSpring(1, Spring.enter));
+      scale.set(withSequence(withTiming(0.85, Timing.instant), withSpring(1, Spring.enter)));
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } else {
       celebrate();
@@ -133,21 +131,21 @@ export function SaveButton({
   return (
     <View style={[styles.wrap, style]} pointerEvents="box-none">
       {SPARKS.map((angle) => (
-        <Spark key={angle} angle={angle} progress={burst} color={c.accent} />
+        <Spark key={angle} angle={angle} progress={burst} color={c.brand} />
       ))}
 
       <Pressable
         onPress={press}
-        hitSlop={10}
+        hitSlop={6}
         accessibilityRole="button"
         accessibilityState={{ selected: saved }}
-        accessibilityLabel={saved ? 'Remove from saved' : 'Save this flat'}
+        accessibilityLabel={saved ? t('Remove from saved') : t('Save this flat')}
         style={[
           styles.button,
           variant === 'overlay' ? Shadow.card : null,
           {
-            width: size + 18,
-            height: size + 18,
+            width: size + 22,
+            height: size + 22,
             backgroundColor: variant === 'overlay' ? c.surface : 'transparent',
           },
         ]}>
@@ -155,9 +153,9 @@ export function SaveButton({
           <Ionicons
             name={saved ? 'star' : 'star-outline'}
             size={size}
-            // Amber only once it means something. An always-gold star reads as
+            // Yellow only once it means something. An always-gold star reads as
             // a rating of the flat rather than a control the renter owns.
-            color={saved ? c.accent : c.textMuted}
+            color={saved ? c.brand : c.text}
           />
         </Animated.View>
       </Pressable>
@@ -178,14 +176,14 @@ function Spark({
   const radians = (angle * Math.PI) / 180;
 
   const animated = useAnimatedStyle(() => {
-    const travel = progress.value * SPARK_DISTANCE;
+    const travel = progress.get() * SPARK_DISTANCE;
 
     return {
-      opacity: progress.value === 0 ? 0 : 1 - progress.value,
+      opacity: progress.get() === 0 ? 0 : 1 - progress.get(),
       transform: [
         { translateX: Math.cos(radians) * travel },
         { translateY: Math.sin(radians) * travel },
-        { scale: 1 - progress.value * 0.6 },
+        { scale: 1 - progress.get() * 0.6 },
       ],
     };
   });

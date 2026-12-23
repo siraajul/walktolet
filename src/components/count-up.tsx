@@ -9,6 +9,7 @@ import Animated, {
 import { TextInput } from 'react-native';
 
 import { Timing } from '@/constants/motion';
+import { getLanguage, taka } from '@/lib/i18n';
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
@@ -37,18 +38,30 @@ export function CountUp({
   delay?: number;
 }) {
   const progress = useSharedValue(0);
+  const bangla = getLanguage() === 'bn';
 
   useEffect(() => {
-    progress.value = 0;
-    progress.value = withDelay(delay, withTiming(value, Timing.slow));
+    progress.set(0);
+    progress.set(withDelay(delay, withTiming(value, Timing.slow)));
   }, [value, delay, progress]);
 
   const animatedProps = useAnimatedProps(() => {
-    const current = Math.round(progress.value);
+    const current = Math.round(progress.get());
 
     // toLocaleString is not available on the UI thread, so the thousands
-    // separators are inserted by hand.
-    const grouped = String(current).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    // separators are inserted by hand. Bangla groups in lakhs and has its own numerals.
+    let grouped = String(current).replace(
+      bangla ? /\B(?=(\d{2})*\d{3}$)/g : /\B(?=(\d{3})+(?!\d))/g,
+      ','
+    );
+    if (bangla) {
+      // A callback here would belong to the other thread, so this is a loop.
+      const latin = grouped;
+      grouped = '';
+      for (let i = 0; i < latin.length; i++) {
+        grouped += latin[i] === ',' ? ',' : String.fromCharCode(latin.charCodeAt(i) + 0x9b6);
+      }
+    }
 
     return { text: `${prefix}${grouped}`, defaultValue: `${prefix}${grouped}` };
   });
@@ -59,7 +72,7 @@ export function CountUp({
       // Announced as static text: a form field is the wrong thing for a screen
       // reader to find here.
       accessibilityRole="text"
-      accessibilityLabel={`${prefix}${value.toLocaleString('en-US')}`}
+      accessibilityLabel={taka(value)}
       underlineColorAndroid="transparent"
       style={[{ padding: 0 }, style]}
       animatedProps={animatedProps}

@@ -16,10 +16,16 @@ import {
   notificationKey,
 } from '@/lib/alerts';
 import { listenForAuthLinks } from '@/lib/auth-callback';
-import { type Listing, listingFromRow } from '@/lib/listings';
+import { useCommunity } from '@/lib/community';
+import { readableError } from '@/lib/errors';
+import { type Filters, matchesFilters, NO_FILTERS } from '@/lib/filters';
+import { type Listing, LISTINGS, listingFromRow } from '@/lib/listings';
 import { notifyNow } from '@/lib/notify';
+import { placeName } from '@/lib/places';
+import { reportedGone } from '@/lib/still-free';
 import { readJson, writeJson } from '@/lib/storage';
 import { supabase } from '@/lib/supabase';
+import { t } from '@/lib/i18n';
 
 /**
  * App state, backed by Supabase.
@@ -68,10 +74,11 @@ type DeviceState = {
   onboarded: boolean;
   /** `${alertId}:${listingId}` pairs already surfaced on this handset. */
   notified: string[];
+  filters: Filters;
 };
 
 function initialDevice(): DeviceState {
-  return { onboarded: false, notified: [] };
+  return { onboarded: false, notified: [], filters: NO_FILTERS };
 }
 
 function hydrateDevice(stored: Partial<DeviceState>): DeviceState {
@@ -79,6 +86,8 @@ function hydrateDevice(stored: Partial<DeviceState>): DeviceState {
   return {
     onboarded: stored.onboarded ?? defaults.onboarded,
     notified: stored.notified ?? defaults.notified,
+    // Spread so a filter added in a later version starts at its default.
+    filters: { ...defaults.filters, ...stored.filters },
   };
 }
 
@@ -93,6 +102,10 @@ type StoreValue = {
 
   listings: Listing[];
   availableListings: Listing[];
+  /** Available flats that pass the renter's filters — what the map shows. */
+  matchingListings: Listing[];
+  /** Development only: the server is unreachable and these are the sample flats. */
+  usingSamples: boolean;
   myListings: Listing[];
   savedListings: Listing[];
   /** First photo an owner uploaded for a listing, if any. */
@@ -102,6 +115,9 @@ type StoreValue = {
 
   refresh: () => Promise<void>;
   completeOnboarding: () => void;
+
+  filters: Filters;
+  setFilters: (patch: Partial<Filters>) => void;
 
   signUp: (name: string, email: string, password: string) => Promise<Result>;
   signIn: (email: string, password: string) => Promise<Result>;
@@ -155,10 +171,6 @@ function alertFromRow(row: {
   };
 }
 
-function message(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
-
 export function StoreProvider({ children }: { children: ReactNode }) {
   /**
    * Read on first render rather than in an effect. The file read is
@@ -168,6 +180,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [device, setDevice] = useState<DeviceState>(() =>
     hydrateDevice(readJson<Partial<DeviceState>>(DEVICE_KEY, {}))
   );
+  const { anchor, gone } = useCommunity();
   const [account, setAccount] = useState<Account | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
@@ -177,6 +190,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [usingSamples, setUsingSamples] = useState(false);
   const [focus, setFocus] = useState<{ label: string; lat: number; lng: number } | null>(null);
 
   // Persisting is a write to an external system, which is what effects are
@@ -226,6 +240,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     if (failure) throw new Error(failure.message);
     setListings((data ?? []).map(listingFromRow));
+    setUsingSamples(false);
   }, []);
 
   /**
@@ -274,7 +289,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch (failure) {
       // Keep whatever was already on screen: a stale map beats a blank one to
       // someone standing on a road with one bar of signal.
-      setError(message(failure, 'Could not reach the server.'));
+      setError(readableError(failure, t('Could not reach the server.')));
+
+      // With no server there is nothing to design or test against, so a
+      // development build falls back to the fixture. Never in a release: a
+      // renter must not be sent across the city to a flat that is not real.
+      if (__DEV__) {
+        setListings((prev) => {
+          if (prev.length) return prev;
+          setUsingSamples(true);
+          return LISTINGS;
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -340,7 +366,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!matchesAlert(alert, listing)) continue;
 
         fresh.push(key);
-        notifyNow(`New to-let near ${alert.label}`, alertNotificationBody(alert, listing), {
+        notifyNow(t('New to-let near {area}', { area: placeName(alert.label) }), alertNotificationBody(alert, listing), {
           listingId: listing.id,
         }).catch(() => {
           // A missing notification permission must never break the screen.
@@ -364,6 +390,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setDevice((prev) => ({ ...prev, onboarded: true }));
   }, []);
 
+  const setFilters = useCallback((patch: Partial<Filters>) => {
+    setDevice((prev) => ({ ...prev, filters: { ...prev.filters, ...patch } }));
+  }, []);
+
   const signUp = useCallback<StoreValue['signUp']>(async (name, email, password) => {
     const { data, error: failure } = await supabase.auth.signUp({
       email: email.trim(),
@@ -374,7 +404,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    if (failure) return { ok: false, error: failure.message };
+    if (failure) return { ok: false, error: readableError(failure) };
 
     // Supabase returns a user but no session when confirmation is required.
     return { ok: true, needsConfirmation: !data.session };
@@ -386,7 +416,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       password,
     });
 
-    if (failure) return { ok: false, error: failure.message };
+    if (failure) return { ok: false, error: readableError(failure) };
     return { ok: true };
   }, []);
 
@@ -408,7 +438,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       options: { data: { name: profile.name, avatar_url: profile.picture } },
     });
 
-    if (created.error) return { ok: false, error: created.error.message };
+    if (created.error) return { ok: false, error: readableError(created.error) };
     return { ok: true };
   }, []);
 
@@ -418,14 +448,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback<StoreValue['updateProfile']>(
     async (patch) => {
-      if (!account) return { ok: false, error: 'Sign in first.' };
+      if (!account) return { ok: false, error: t('Sign in first.') };
 
       const { error: failure } = await supabase
         .from('profiles')
         .update({ name: patch.name ?? account.name, phone: patch.phone ?? account.phone })
         .eq('id', account.id);
 
-      if (failure) return { ok: false, error: failure.message };
+      if (failure) return { ok: false, error: readableError(failure) };
 
       setAccount({ ...account, ...patch });
       return { ok: true };
@@ -489,7 +519,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await refresh();
         return { ...draft, id: row.id, ownerId: account.id, status: 'available' };
       } catch (failure) {
-        setError(message(failure, 'Could not publish the listing.'));
+        setError(readableError(failure, t('Could not publish the listing.')));
         return null;
       }
     },
@@ -547,7 +577,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSaved((prev) =>
           already ? [listingId, ...prev] : prev.filter((id) => id !== listingId)
         );
-        setError(failure.message);
+        setError(readableError(failure));
       }
     },
     [account, saved]
@@ -573,7 +603,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .single();
 
       if (failure || !data) {
-        setError(failure?.message ?? 'Could not save the alert.');
+        setError(readableError(failure, t('Could not save the alert.')));
         return null;
       }
 
@@ -597,6 +627,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [saved, listings]
   );
 
+  const availableListings = useMemo(
+    () => listings.filter((listing) => listing.status !== 'rented' && !reportedGone(listing, gone)),
+    [listings, gone]
+  );
+
+  const matchingListings = useMemo(
+    () => availableListings.filter((listing) => matchesFilters(listing, device.filters, anchor)),
+    [availableListings, device.filters, anchor]
+  );
+
   const value = useMemo<StoreValue>(
     () => ({
       ready,
@@ -606,7 +646,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       error,
 
       listings,
-      availableListings: listings.filter((listing) => listing.status !== 'rented'),
+      availableListings,
+      matchingListings,
+      usingSamples,
       myListings: account ? listings.filter((listing) => listing.ownerId === account.id) : [],
       savedListings,
       photoFor: (listingId: string) => photos[listingId] ?? null,
@@ -615,6 +657,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       refresh,
       completeOnboarding,
+
+      filters: device.filters,
+      setFilters,
 
       signUp,
       signIn,
@@ -639,6 +684,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [
       ready,
       device.onboarded,
+      device.filters,
+      setFilters,
+      availableListings,
+      matchingListings,
+      usingSamples,
       account,
       loading,
       error,

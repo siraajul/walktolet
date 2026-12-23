@@ -25,6 +25,9 @@ an area so the next flat that opens finds them.
 
 **For renters**
 
+- **Onboarding that does something** — four questions (who, budget, area,
+  location) that become the map's filters and starting point, with the number of
+  matching flats updating as you answer.
 - **Map-first search** — price-pill markers over OpenStreetMap, clustered at
   wide zooms, with bilingual Bengali/English labels.
 - **Nearby** — what's free within walking distance of where you're standing,
@@ -32,19 +35,39 @@ an area so the next flat that opens finds them.
 - **Saved flats** — star anything worth a second look and compare later,
   instead of ringing every number on the way past.
 - **Area alerts** — watch an area with a radius, rent ceiling, bedroom minimum
-  and tenant type; get notified the moment a matching flat is posted.
+  and tenant type; matches are checked each time the app opens.
 - **Real cost up front** — advance months, service charge, and the total needed
-  on move-in day. Filter for `Advance ≤ 1 month` and `No broker`.
+  on move-in day. Filter for one month's advance and no broker, or drag
+  the rent ceiling against a chart of what it rules out.
 - **Walk me there** — hands off to Google Maps for directions.
+- **Snap a To-Let sign** — photograph a board on a gate. The phone reads the
+  number and rent (Apple Vision, ML Kit; nothing is uploaded) and pins it. It
+  reads Latin script only; anything it misses is typed.
+- **Is this rent fair?** — each flat against others of the same size nearby,
+  and nothing at all when there are fewer than three to compare.
+- **Rents by area** — lowest, highest and typical.
+- **Near my work or university** — distance from one place, on every flat.
+- **Building reports** — water, gas, power, flooding, landlord, as fixed
+  answers rather than free text.
+- **Flatmates** — a mess seat or a person for one, matched on counted reasons.
+- **Bangla** — the whole app, switchable on the first screen and in settings.
 
 **For owners**
 
-- **Pin your building** — move the map under a crosshair and drop the pin on the
+- **Pin your building** — move the map under a To-Let post and plant it on the
   gate. No address typing.
+- **One question at a time** — six short steps, each checked before the next.
 - **Multi-flat buildings** — a landlord owns a building, not a flat, so units
   nest under one pin and "add another flat" keeps the location.
 - **Keep it honest** — listings carry a freshness stamp, go stale after 21 days,
-  and prompt you to reconfirm or mark rented.
+  and prompt you to reconfirm or mark rented. A weekly "Still free?"
+  notification can be answered without opening anything else.
+- **Claim a photographed board** — start a listing from what it already says.
+
+> **On this phone only, for now.** Snapped signs, "it's gone" reports, building
+> reports and flatmate posts have no server yet, and the screens say so. They
+> live in `src/lib/community.tsx`; connecting one means rewriting its actions
+> and turning on `SHARED`.
 
 ---
 
@@ -134,9 +157,9 @@ build, `npm start` is enough.
 ```
 src/
   app/                  Expo Router routes — nothing else lives here
-    (tabs)/             Map · Nearby · Account
+    (tabs)/             Map · Nearby · You
     listing/[id].tsx    Listing detail
-    post.tsx            Pin drop + publish
+    post.tsx            Letting a flat, step by step
   components/           Shared UI
   constants/design.ts   Design tokens — colours, type, spacing, shadows
   lib/                  Domain logic, store, persistence
@@ -152,7 +175,8 @@ scripts/
 npm test
 ```
 
-46 tests over validation, geospatial maths and alert matching. They pin
+62 tests over validation, filters, geospatial maths, alert matching and error
+wording. They pin
 defects found on-device rather than restating the implementation — the rent
 check that accepted `৳27/mo`, the contact check that let 15 digits through, and
 the rule that a family watcher should still hear about flats open to either

@@ -3,93 +3,109 @@ import { StyleSheet, View } from 'react-native';
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
-  useDerivedValue,
+  useReducedMotion,
   useSharedValue,
+  withDelay,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 
-import { Radius, Shadow, Type, tenantColor, type ThemeColors } from '@/constants/design';
-import { Spring, Timing } from '@/constants/motion';
+import { Shadow, Type, type ThemeColors } from '@/constants/design';
+import { Spring, SWING, Timing } from '@/constants/motion';
+import type { PinPhase } from '@/hooks/use-pin-drop';
 import { formatRentShort, type Listing } from '@/lib/listings';
 
+const DROP_HEIGHT = 64;
+
 /**
- * The map marker.
+ * The map marker: a small To-Let board standing on its building.
  *
- * Circles with a number inside read as "data points"; a shaped pill with a
- * tail reads as a place — which is why every mature property map (Airbnb,
- * Zillow, Rightmove) uses this form. It is a real React Native view rather
- * than a MapLibre symbol layer because `Images` exposes no stretchable
- * regions, so `icon-text-fit` would distort the pill's rounded corners as the
- * price text changes width.
- *
- * Selection is a spring rather than a jump. The pin is what connects the card
- * you are swiping to the building on the street, and that link only reads if
- * the eye can follow it — an instant swap between two pins gives it nothing to
- * track. The colour crossfades on a tween underneath, because a bouncing
- * colour looks like a rendering fault.
+ * Every board is paint-black; the selected one turns sign-yellow, grows, and
+ * rocks on its point. That movement is what ties the card being swiped to a
+ * building on the street — a silent colour swap between two pins gives the eye
+ * nothing to follow.
  */
 export function PricePin({
   listing,
   selected,
   colors,
+  phase = 'rest',
+  delay = 0,
 }: {
   listing: Listing;
   selected: boolean;
   colors: ThemeColors;
+  /** Where the map's pins are in a drop. Only the main map drops them. */
+  phase?: PinPhase;
+  /** Holds this pin back a little, so a street fills rather than lands at once. */
+  delay?: number;
 }) {
+  const reduced = useReducedMotion();
   const progress = useSharedValue(selected ? 1 : 0);
   const lift = useSharedValue(selected ? 1 : 0);
+  const rock = useSharedValue(0);
+  /** 1 is up in the air, 0 is standing. The spring passes 0, which is the thud. */
+  const fall = useSharedValue(phase === 'rest' ? 0 : 1);
 
   useEffect(() => {
-    progress.value = withTiming(selected ? 1 : 0, Timing.quick);
-    lift.value = withSpring(selected ? 1 : 0, selected ? Spring.pop : Spring.settle);
-  }, [selected, progress, lift]);
+    if (phase === 'raised') fall.set(1);
+    if (phase === 'falling') fall.set(withDelay(delay, withSpring(0, Spring.enter)));
+  }, [phase, delay, fall]);
 
-  // Unselected pins take the tenant hue, so a glance at the map sorts family
-  // from bachelor before a single price is read.
-  const tenant = tenantColor(listing.tenantType, colors);
+  useEffect(() => {
+    progress.set(withTiming(selected ? 1 : 0, Timing.quick));
+    lift.set(withSpring(selected ? 1 : 0, Spring.settle));
+    if (selected && !reduced) {
+      rock.set(withSequence(withTiming(-8, Timing.instant), withSpring(0, SWING)));
+    }
+  }, [selected, reduced, progress, lift, rock]);
 
-  const pillStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + lift.value * 0.14 }],
-    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.surface, colors.brand]),
-    borderColor: interpolateColor(progress.value, [0, 1], [tenant.fg, colors.brand]),
+  const board = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.get(), [0, 1], [colors.board, colors.brand]),
   }));
-
-  const tailStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + lift.value * 0.14 }],
-    borderTopColor: interpolateColor(progress.value, [0, 1], [colors.surface, colors.brand]),
+  const tail = useAnimatedStyle(() => ({
+    borderTopColor: interpolateColor(progress.get(), [0, 1], [colors.board, colors.brand]),
   }));
-
-  const textColor = useDerivedValue(() =>
-    interpolateColor(progress.value, [0, 1], [tenant.fg, colors.onBrand])
-  );
-
-  const labelStyle = useAnimatedStyle(() => ({ color: textColor.value }));
+  const label = useAnimatedStyle(() => ({
+    color: interpolateColor(progress.get(), [0, 1], [colors.onBoard, colors.onBrand]),
+  }));
+  const wrap = useAnimatedStyle(() => ({
+    opacity: Math.min(1, (1 - fall.get()) * 3),
+    transform: [
+      // The overshoot squashes the board onto its point instead of pushing it
+      // through the street.
+      { translateY: Math.max(0, fall.get()) * -DROP_HEIGHT },
+      { scale: 1 + lift.get() * 0.2 },
+      { rotate: `${rock.get()}deg` },
+      { scaleY: 1 + Math.min(0, fall.get()) * 2.5 },
+    ],
+  }));
 
   return (
-    <View style={styles.wrap}>
-      <Animated.View style={[styles.pill, Shadow.card, pillStyle]}>
-        <Animated.Text style={[Type.label, labelStyle]} numberOfLines={1}>
-          {formatRentShort(listing.rent)}
-        </Animated.Text>
+    // Padding gives the scaled, rocking board room: Android clips a marker to
+    // the bounds it was measured at.
+    <View style={styles.room} collapsable={false}>
+      <Animated.View style={[styles.wrap, wrap]}>
+        <Animated.View style={[styles.board, Shadow.card, board]}>
+          <Animated.Text style={[Type.label, label]} numberOfLines={1}>
+            {formatRentShort(listing.rent)}
+          </Animated.Text>
+        </Animated.View>
+        <Animated.View style={[styles.tail, tail]} />
       </Animated.View>
-
-      {/* Tail: points at the building, so the pill reads as anchored rather
-          than floating near it. */}
-      <Animated.View style={[styles.tail, tailStyle]} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center' },
-  pill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
-    borderWidth: 1.5,
-    minWidth: 56,
+  room: { paddingHorizontal: 12, paddingTop: 14 },
+  wrap: { alignItems: 'center', transformOrigin: 'bottom center' },
+  board: {
+    minWidth: 50,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
     alignItems: 'center',
   },
   tail: {
@@ -98,7 +114,7 @@ const styles = StyleSheet.create({
     marginTop: -1,
     borderLeftWidth: 6,
     borderRightWidth: 6,
-    borderTopWidth: 7,
+    borderTopWidth: 8,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
   },

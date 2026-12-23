@@ -1,64 +1,62 @@
-import { Platform, useColorScheme } from 'react-native';
+import { Platform, type TextStyle, useColorScheme } from 'react-native';
+
+import { getLanguage } from '@/lib/i18n';
 
 /**
  * Design tokens for WalkToLet.
  *
- * The palette is loud on purpose. A to-let app competes with a handwritten
- * sign taped to a gate, and the muted version of this read as filing software
- * — correct, and completely forgettable. Colour is now doing three jobs:
- * hierarchy, category, and energy.
+ * The identity is the thing the app replaces: the painted To-Let board hanging
+ * on a gate. Sign yellow, paint black, and a red used the way a sign painter
+ * uses it — for the one word that has to be seen.
  *
- * It still has to survive the map. OpenStreetMap's base is warm beige with
- * yellow-orange roads and pale blue water, so the brand sits opposite that on
- * the wheel — but saturated rather than dusty, and paired with a near-black
- * ink so bright fills can carry dark text at full contrast instead of the
- * washed-out white-on-pastel that makes bright UI look cheap.
+ * Yellow is a fill, never a text colour: on white it is about 1.5:1. Anything
+ * that needs to read as "brand" in text or line form uses `brandStrong`, which
+ * is ink on light and yellow on dark.
  */
 const palette = {
-  /** Electric mint — the brand. Reads at a glance over beige and over dark. */
-  mint400: '#2EE6B6',
-  mint500: '#00D1A0',
-  mint600: '#00A882',
-  mint50: '#D7FFF4',
-  mint950: '#06332A',
-  /** Ink used on top of bright fills. Near-black, faintly green. */
-  ink: '#05221B',
+  sign400: '#FFD54A',
+  sign500: '#FFC91F',
+  sign50: '#FFF3C7',
+  sign950: '#352B08',
+  /** Paint black. Every bright fill carries this on top. */
+  ink: '#16130C',
 
-  /** Category and emphasis hues. Each one means something specific. */
-  amber400: '#FFC24D',
-  amber500: '#FFAA00',
-  amber50: '#FFF4DB',
-  violet400: '#9B87FF',
-  violet500: '#7C5CFF',
-  violet50: '#EFEBFF',
-  sky400: '#5CBDFF',
-  sky500: '#1E9BFF',
-  sky50: '#E1F2FF',
-  coral400: '#FF7A7E',
-  coral500: '#FF4D57',
-  coral50: '#FFE7E8',
+  red500: '#D92D20',
+  red400: '#FF7A6B',
+  red50: '#FDE8E5',
+  indigo500: '#3D4FC4',
+  indigo400: '#9DAAFF',
+  indigo50: '#E8EBFD',
+  green600: '#0B7A53',
+  green400: '#4FD3A0',
+  green50: '#DDF5EA',
 
   white: '#FFFFFF',
-  stone50: '#FAFAF9',
-  stone100: '#F4F4F2',
-  stone200: '#E6E5E2',
-  stone400: '#A8A29E',
-  stone500: '#78716C',
-  stone900: '#1C1917',
-  black: '#080B0A',
+  grey50: '#F6F6F3',
+  grey100: '#EDEDE8',
+  grey200: '#DEDED7',
+  grey500: '#67655D',
+  night: '#12110D',
 } as const;
 
 export type ThemeColors = {
+  /** Fill for the single most important control on a screen. */
   brand: string;
+  /** Brand emphasis where a fill will not do: text, icons, outlines. */
   brandStrong: string;
   brandSoft: string;
-  accent: string;
-  accentSoft: string;
-  /** Category hues — family, bachelor, either. Colour carries the meaning. */
-  violet: string;
-  violetSoft: string;
-  sky: string;
-  skySoft: string;
+  onBrand: string;
+  /** The board itself — pins, badges, toasts. Inverts against the canvas. */
+  board: string;
+  onBoard: string;
+  /** Category hues — family, bachelor. Colour carries the meaning. */
+  family: string;
+  familySoft: string;
+  bachelor: string;
+  bachelorSoft: string;
+  /** Fresh, confirmed, safe. */
+  good: string;
+  goodSoft: string;
   danger: string;
   dangerSoft: string;
   canvas: string;
@@ -67,66 +65,52 @@ export type ThemeColors = {
   border: string;
   text: string;
   textMuted: string;
-  textInverse: string;
-  onBrand: string;
 };
 
 export const Theme: Record<'light' | 'dark', ThemeColors> = {
   light: {
-    brand: palette.mint500,
-    brandStrong: palette.mint600,
-    brandSoft: palette.mint50,
-    accent: palette.amber500,
-    accentSoft: palette.amber50,
-    violet: palette.violet500,
-    violetSoft: palette.violet50,
-    sky: palette.sky500,
-    skySoft: palette.sky50,
-    danger: palette.coral500,
-    dangerSoft: palette.coral50,
-
-    /** App background, behind everything. */
-    canvas: palette.stone50,
-    /** Cards, sheets, raised surfaces. */
-    surface: palette.white,
-    /** Inset chips, spec tiles, thumbnails. */
-    surfaceSunken: palette.stone100,
-    border: palette.stone200,
-
-    text: palette.stone900,
-    textMuted: palette.stone500,
-    textInverse: palette.white,
-
-    /**
-     * Text and icons on top of the brand fill. Dark, not white: white on a
-     * bright mint is about 2:1 contrast, which is the exact thing that makes
-     * saturated interfaces look washed out and unreadable in sunlight.
-     */
+    brand: palette.sign500,
+    brandStrong: palette.ink,
+    brandSoft: palette.sign50,
     onBrand: palette.ink,
+    board: palette.ink,
+    onBoard: palette.white,
+    family: palette.indigo500,
+    familySoft: palette.indigo50,
+    bachelor: palette.green600,
+    bachelorSoft: palette.green50,
+    good: palette.green600,
+    goodSoft: palette.green50,
+    danger: palette.red500,
+    dangerSoft: palette.red50,
+    canvas: palette.grey50,
+    surface: palette.white,
+    surfaceSunken: palette.grey100,
+    border: palette.grey200,
+    text: palette.ink,
+    textMuted: palette.grey500,
   },
   dark: {
-    brand: palette.mint400,
-    brandStrong: palette.mint400,
-    brandSoft: palette.mint950,
-    accent: palette.amber400,
-    accentSoft: '#3A2C08',
-    violet: palette.violet400,
-    violetSoft: '#241C4D',
-    sky: palette.sky400,
-    skySoft: '#0B2C47',
-    danger: palette.coral400,
-    dangerSoft: '#3D1B1E',
-
-    canvas: palette.black,
-    surface: '#131A18',
-    surfaceSunken: '#1C2523',
-    border: '#2A3532',
-
-    text: palette.stone50,
-    textMuted: palette.stone400,
-    textInverse: palette.stone900,
-
+    brand: palette.sign500,
+    brandStrong: palette.sign400,
+    brandSoft: palette.sign950,
     onBrand: palette.ink,
+    board: '#F4F1E6',
+    onBoard: palette.ink,
+    family: palette.indigo400,
+    familySoft: '#20254A',
+    bachelor: palette.green400,
+    bachelorSoft: '#0E3426',
+    good: palette.green400,
+    goodSoft: '#0E3426',
+    danger: palette.red400,
+    dangerSoft: '#41190F',
+    canvas: palette.night,
+    surface: '#1D1B16',
+    surfaceSunken: '#29261F',
+    border: '#3A362C',
+    text: '#F7F5EC',
+    textMuted: '#ABA796',
   },
 };
 
@@ -135,9 +119,9 @@ export function tenantColor(
   tenantType: 'family' | 'bachelor' | 'any',
   c: ThemeColors
 ): { fg: string; bg: string } {
-  if (tenantType === 'family') return { fg: c.violet, bg: c.violetSoft };
-  if (tenantType === 'bachelor') return { fg: c.sky, bg: c.skySoft };
-  return { fg: c.accent, bg: c.accentSoft };
+  if (tenantType === 'family') return { fg: c.family, bg: c.familySoft };
+  if (tenantType === 'bachelor') return { fg: c.bachelor, bg: c.bachelorSoft };
+  return { fg: c.text, bg: c.surfaceSunken };
 }
 
 export function useTheme(): ThemeColors {
@@ -148,11 +132,12 @@ export function useTheme(): ThemeColors {
  * OpenStreetMap vector tiles from OpenFreeMap — no API key, no request limits.
  * Attribution is mandatory and MapLibre renders it automatically.
  *
- * The map is most of the screen, so it has to follow the system theme too;
- * a bright map under dark chrome reads as a rendering bug.
+ * Positron is nearly colourless on purpose. The default OSM style paints roads
+ * yellow, which is exactly the colour of a selected sign; on grey, the only
+ * colour on the map is a flat you could rent.
  */
 export const MapStyles = {
-  light: 'https://tiles.openfreemap.org/styles/bright',
+  light: 'https://tiles.openfreemap.org/styles/positron',
   dark: 'https://tiles.openfreemap.org/styles/dark',
 } as const;
 
@@ -171,26 +156,83 @@ export const Space = {
 } as const;
 
 export const Radius = {
-  sm: 10,
-  md: 14,
-  lg: 20,
-  xl: 28,
+  sm: 8,
+  md: 12,
+  lg: 18,
+  xl: 26,
   pill: 999,
 } as const;
 
-/**
- * One type scale, used everywhere. Sizes step by roughly 1.25x so hierarchy
- * reads at a glance on a 5-inch screen held at arm's length.
- */
-export const Type = {
-  display: { fontSize: 30, fontWeight: '800', letterSpacing: -0.5 },
-  title: { fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },
-  price: { fontSize: 19, fontWeight: '800', letterSpacing: -0.3 },
-  body: { fontSize: 15, fontWeight: '500' },
-  label: { fontSize: 13, fontWeight: '600' },
-  caption: { fontSize: 12, fontWeight: '500' },
-  micro: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
+/** Loaded in the root layout. Bricolage has the slight wobble of sign lettering. */
+export const Font = {
+  medium: 'BricolageGrotesque_500Medium',
+  bold: 'BricolageGrotesque_700Bold',
+  heavy: 'BricolageGrotesque_800ExtraBold',
+  /** Bengali display, for the board's second language. */
+  bangla: 'HindSiliguri_700Bold',
+  banglaMedium: 'HindSiliguri_500Medium',
 } as const;
+
+/**
+ * One type scale. Weight lives in the family name rather than `fontWeight`:
+ * Android synthesises a fake bold when both are set on a custom font.
+ */
+const LATIN = {
+  hero: { fontFamily: Font.heavy, fontSize: 42, lineHeight: 44, letterSpacing: -1.4 },
+  display: { fontFamily: Font.heavy, fontSize: 31, lineHeight: 35, letterSpacing: -0.8 },
+  title: { fontFamily: Font.bold, fontSize: 21, lineHeight: 26, letterSpacing: -0.3 },
+  price: { fontFamily: Font.heavy, fontSize: 20, lineHeight: 25, letterSpacing: -0.4 },
+  body: { fontFamily: Font.medium, fontSize: 16, lineHeight: 23 },
+  label: { fontFamily: Font.bold, fontSize: 15, lineHeight: 20 },
+  caption: { fontFamily: Font.medium, fontSize: 13, lineHeight: 18 },
+  micro: { fontFamily: Font.bold, fontSize: 12, lineHeight: 16 },
+} as const;
+
+/**
+ * The same steps for Bangla. Its letters hang from a headline and stack signs
+ * above and below, so they need taller lines and no tightening.
+ */
+const BANGLA: Record<keyof typeof LATIN, TextStyle> = {
+  hero: { fontFamily: Font.bangla, fontSize: 38, lineHeight: 54 },
+  display: { fontFamily: Font.bangla, fontSize: 28, lineHeight: 41 },
+  title: { fontFamily: Font.bangla, fontSize: 20, lineHeight: 30 },
+  price: { fontFamily: Font.bangla, fontSize: 20, lineHeight: 28 },
+  body: { fontFamily: Font.banglaMedium, fontSize: 16, lineHeight: 25 },
+  label: { fontFamily: Font.bangla, fontSize: 15, lineHeight: 23 },
+  caption: { fontFamily: Font.banglaMedium, fontSize: 13, lineHeight: 20 },
+  micro: { fontFamily: Font.bangla, fontSize: 12, lineHeight: 18 },
+};
+
+const step = (name: keyof typeof LATIN): TextStyle =>
+  getLanguage() === 'bn' ? BANGLA[name] : LATIN[name];
+
+/** Read while rendering, never in a StyleSheet: it follows the language. */
+export const Type = {
+  get hero() {
+    return step('hero');
+  },
+  get display() {
+    return step('display');
+  },
+  get title() {
+    return step('title');
+  },
+  get price() {
+    return step('price');
+  },
+  get body() {
+    return step('body');
+  },
+  get label() {
+    return step('label');
+  },
+  get caption() {
+    return step('caption');
+  },
+  get micro() {
+    return step('micro');
+  },
+};
 
 /**
  * Shadows are deliberately soft and low-contrast — a map screen already has a

@@ -1,11 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { PRESS_SCALE, Spring } from '@/constants/motion';
 
@@ -16,18 +12,18 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  *
  * Every tappable surface in the app goes through this, which is the point:
  * the feel of an interface comes from every control responding the same way,
- * not from a few showpieces. Opacity alone — the React Native default — reads
- * as a screen dimming. Scale reads as an object being pushed.
+ * not from a few showpieces.
  *
- * The press-in spring is driven on the UI thread, so it stays smooth while
- * JavaScript is busy doing whatever the press asked for.
+ * Haptics are off unless asked for, and fire on commit rather than on touch:
+ * a phone that buzzes under every scroll that starts on a card teaches people
+ * to turn haptics off, and then the moments that matter are silent too.
  */
 export function Bouncy({
   children,
   onPress,
   style,
   scaleTo = PRESS_SCALE,
-  haptic = 'light',
+  haptic = 'none',
   disabled,
   ...rest
 }: {
@@ -35,47 +31,32 @@ export function Bouncy({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   scaleTo?: number;
-  /** `none` for anything pressed repeatedly — constant buzzing is worse than silence. */
-  haptic?: 'none' | 'light' | 'medium' | 'success';
+  haptic?: 'none' | 'select' | 'light' | 'medium';
   disabled?: boolean;
 } & Omit<PressableProps, 'style' | 'onPress' | 'children'>) {
   const scale = useSharedValue(1);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-
-  const fire = () => {
-    if (haptic === 'none') return;
-
+  const press = () => {
     // Fire and forget: a device without a taptic engine must not break a tap.
-    if (haptic === 'success') {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      return;
+    if (haptic === 'select') void Haptics.selectionAsync().catch(() => {});
+    else if (haptic !== 'none') {
+      const { Light, Medium } = Haptics.ImpactFeedbackStyle;
+      void Haptics.impactAsync(haptic === 'medium' ? Medium : Light).catch(() => {});
     }
-
-    void Haptics.impactAsync(
-      haptic === 'medium' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light
-    ).catch(() => {});
+    onPress?.();
   };
 
   return (
     <AnimatedPressable
+      accessibilityRole="button"
+      pressRetentionOffset={16}
       {...rest}
       disabled={disabled}
-      // Assigning to `.value` is the Reanimated API. The React Compiler treats
-      // the object from useSharedValue as immutable, but these run in event
-      // handlers rather than during render — exactly where Reanimated wants
-      // them — so the rule is suppressed at each call site.
-      onPressIn={() => {
-        // eslint-disable-next-line react-hooks/immutability
-        scale.value = withSpring(scaleTo, Spring.press);
-        fire();
-      }}
-      onPressOut={() => {
-        // eslint-disable-next-line react-hooks/immutability
-        scale.value = withSpring(1, Spring.enter);
-      }}
-      onPress={onPress}
-      style={[style, animated, disabled ? { opacity: 0.5 } : null]}>
+      onPressIn={() => scale.set(withSpring(scaleTo, Spring.press))}
+      onPressOut={() => scale.set(withSpring(1, Spring.press))}
+      onPress={press}
+      style={[style, animated, disabled ? { opacity: 0.45 } : null]}>
       {children}
     </AnimatedPressable>
   );

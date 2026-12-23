@@ -1,6 +1,10 @@
 import type { FeatureCollection, Point } from 'geojson';
 
 import type { Database } from '@/lib/database.types';
+import { getLanguage, t, taka } from '@/lib/i18n';
+
+/** A named spot on the map. */
+export type Place = { label: string; lat: number; lng: number };
 
 /**
  * A to-let listing pinned to a building by its owner.
@@ -307,12 +311,12 @@ export function isStale(listing: Listing): boolean {
 
 export function freshnessLabel(listing: Listing): string {
   const days = daysSinceConfirmed(listing);
-  if (days === null) return 'Availability not confirmed';
-  if (days <= 0) return 'Confirmed available today';
-  if (days === 1) return 'Confirmed available yesterday';
-  if (days <= STALE_AFTER_DAYS) return `Confirmed available ${days} days ago`;
+  if (days === null) return t('Availability not confirmed');
+  if (days <= 0) return t('Confirmed available today');
+  if (days === 1) return t('Confirmed available yesterday');
+  if (days <= STALE_AFTER_DAYS) return t('Confirmed available {n} days ago', { n: days });
 
-  return `Not confirmed for ${days} days — may be gone`;
+  return t('Not confirmed for {n} days, may be gone', { n: days });
 }
 
 /**
@@ -335,14 +339,18 @@ export function buildingKey(listing: Listing): string {
   return `${listing.lat.toFixed(5)},${listing.lng.toFixed(5)}`;
 }
 
+/** For labels the map engine draws itself. Its font has no Bangla. */
+const pinLabel = (rent: number) => (rent >= 1000 ? `৳${Math.round(rent / 1000)}k` : `৳${rent}`);
+
 /** `42000` -> `৳42k`, kept short enough to sit inside a map pin. */
 export function formatRentShort(rent: number): string {
-  return rent >= 1000 ? `৳${Math.round(rent / 1000)}k` : `৳${rent}`;
+  if (getLanguage() === 'en') return pinLabel(rent);
+  return rent >= 1000 ? t('{n}k', { n: Math.round(rent / 1000) }) : taka(rent);
 }
 
 /** `42000` -> `৳42,000/mo` for detail views. */
 export function formatRentFull(rent: number): string {
-  return `৳${rent.toLocaleString('en-US')}/mo`;
+  return t('{rent}/mo', { rent: taka(rent) });
 }
 
 export function getListing(id: string): Listing | undefined {
@@ -364,7 +372,7 @@ export function toFeatureCollection(
       geometry: { type: 'Point', coordinates: [listing.lng, listing.lat] },
       properties: {
         id: listing.id,
-        label: formatRentShort(listing.rent),
+        label: pinLabel(listing.rent),
         rent: listing.rent,
       },
     })),
@@ -389,5 +397,7 @@ export function distanceMeters(
 }
 
 export function formatDistance(meters: number): string {
-  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+  return meters < 1000
+    ? t('{n} m', { n: Math.round(meters) })
+    : t('{n} km', { n: Number((meters / 1000).toFixed(1)) });
 }

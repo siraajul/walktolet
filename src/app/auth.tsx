@@ -1,21 +1,15 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Stack, useRouter } from 'expo-router';
-import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
-import { Radius, Space, Type, useTheme } from '@/constants/design';
+import { HangingSign, SignLettering } from '@/components/hanging-sign';
+import { Button, Field, IconButton, Notice } from '@/components/ui/kit';
+import { Space, Type, useTheme } from '@/constants/design';
 import { isGoogleAuthConfigured } from '@/lib/google-auth';
 import { useStore } from '@/lib/store';
+import { t } from '@/lib/i18n';
 
 type Mode = 'signUp' | 'signIn';
 
@@ -64,6 +58,9 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const emailField = useRef<TextInput>(null);
+  const passwordField = useRef<TextInput>(null);
   /** Address we told them to confirm, when sign-up returns no session. */
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -71,17 +68,17 @@ export default function AuthScreen() {
     if (busy) return;
 
     if (mode === 'signUp' && name.trim().length < 2) {
-      setError('Enter your name.');
+      setError(t('Enter your name.'));
       return;
     }
     if (!email.includes('@')) {
-      setError('Enter a valid email address.');
+      setError(t('Enter a valid email address.'));
       return;
     }
     // Supabase's own floor. Checking it here means the error appears under the
     // field rather than arriving from the server after a round trip.
     if (password.length < 6) {
-      setError('Use at least 6 characters for the password.');
+      setError(t('Use at least 6 characters for the password.'));
       return;
     }
 
@@ -91,7 +88,7 @@ export default function AuthScreen() {
     setBusy(false);
 
     if (!result.ok) {
-      setError(result.error ?? 'Something went wrong.');
+      setError(result.error ?? t('Something went wrong. Try again.'));
       return;
     }
 
@@ -109,53 +106,65 @@ export default function AuthScreen() {
 
   if (notice) {
     return (
-      <View style={[styles.confirm, { backgroundColor: c.canvas, paddingTop: insets.top + Space.xxl }]}>
-        <View style={[styles.mark, { backgroundColor: c.brandSoft }]}>
-          <Ionicons name="mail-unread-outline" size={32} color={c.brandStrong} />
+      <View
+        style={[
+          styles.confirm,
+          { backgroundColor: c.canvas, paddingTop: insets.top + Space.xl, paddingBottom: insets.bottom + Space.lg },
+        ]}>
+        <View style={styles.confirmMiddle}>
+          <HangingSign width={226} cord={74} tone="brand">
+            <Text style={[Type.title, { color: c.onBrand }]}>{t('Check your email')}</Text>
+          </HangingSign>
+          <Text style={[Type.body, styles.center, { color: c.textMuted }]}>
+            {t('We sent a link to {email}. Open it on this phone, then come back and sign in.', {
+              email: notice,
+            })}
+          </Text>
         </View>
-        <Text style={[Type.display, { color: c.text }]}>Confirm your email</Text>
-        <Text style={[Type.body, styles.note, { color: c.textMuted }]}>
-          We sent a link to {notice}. Open it, then come back and sign in — your account is not
-          active until you do.
-        </Text>
-        <Bouncy
+        <Button
+          label={t('Back to sign in')}
           onPress={() => {
             setNotice(null);
             setMode('signIn');
             setPassword('');
           }}
-          style={[styles.cta, styles.confirmCta, { backgroundColor: c.brand }]}>
-          <Text style={[Type.label, { color: c.onBrand }]}>Back to sign in</Text>
-        </Bouncy>
+        />
       </View>
     );
   }
 
+  const signingUp = mode === 'signUp';
+  // iOS shows this as a card that already starts below the status bar.
+  const top = Platform.OS === 'ios' ? Space.lg : insets.top + Space.sm;
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: c.canvas }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Stack.Screen options={{ headerShown: false }} />
-
+      // iOS uses the scroll view's own insets instead: this is a sheet, and the
+      // gap above it makes the padding here come up short.
+      behavior={Platform.OS === 'ios' ? undefined : 'height'}>
       <ScrollView
-        contentContainerStyle={{ padding: Space.xl, paddingTop: insets.top + Space.xl, gap: Space.lg }}
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: insets.bottom + Space.xl }]}
+        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
-        <Bouncy onPress={() => router.back()} hitSlop={10} style={styles.close}>
-          <Ionicons name="close" size={26} color={c.text} />
-        </Bouncy>
-
-        <View style={[styles.mark, { backgroundColor: c.brandSoft }]}>
-          <Ionicons name="home" size={32} color={c.brandStrong} />
+        <View style={styles.top}>
+          <View style={styles.sign} pointerEvents="box-none">
+            <HangingSign width={150} cord={40}>
+              <SignLettering size={28} color={c.onBoard} />
+            </HangingSign>
+          </View>
+          <IconButton icon="close" label={t('Close')} onPress={() => router.back()} />
         </View>
 
         <View style={{ gap: Space.xs }}>
-          <Text style={[Type.display, { color: c.text }]}>
-            {mode === 'signUp' ? 'Create your account' : 'Welcome back'}
+          <Text style={[Type.display, { color: c.text }]} accessibilityRole="header">
+            {signingUp ? t('Create your account') : t('Welcome back')}
           </Text>
           <Text style={[Type.body, { color: c.textMuted }]}>
-            {mode === 'signUp'
-              ? 'Save flats, watch an area for new ones, and list your own — one account does all three.'
-              : 'Sign in with the email you registered.'}
+            {signingUp
+              ? t('Save flats, watch an area, and let your own. Free, for both sides.')
+              : t('Your saved flats and alerts are waiting.')}
           </Text>
         </View>
 
@@ -164,166 +173,109 @@ export default function AuthScreen() {
             <GoogleSignIn
               onSignedIn={async (profile) => {
                 const result = await signInWithGoogle(profile);
-                if (!result.ok) return setError(result.error ?? 'Google sign-in failed.');
+                if (!result.ok) return setError(result.error ?? t('Something went wrong. Try again.'));
                 router.back();
               }}
               onError={setError}
             />
-
             <View style={styles.divider}>
               <View style={[styles.line, { backgroundColor: c.border }]} />
-              <Text style={[Type.caption, { color: c.textMuted }]}>or use your email</Text>
+              <Text style={[Type.caption, { color: c.textMuted }]}>{t('or use your email')}</Text>
               <View style={[styles.line, { backgroundColor: c.border }]} />
             </View>
           </>
         ) : null}
 
-        <View style={{ gap: Space.md }}>
-          {mode === 'signUp' ? (
+        <View style={{ gap: Space.lg }}>
+          {signingUp ? (
             <Field
-              label="Your name"
-              icon="person-outline"
+              label={t('Name')}
               value={name}
-              onChange={setName}
-              placeholder="e.g. Rahim Uddin"
+              onChangeText={setName}
+              placeholder={t('Rahim Uddin')}
+              autoComplete="name"
+              textContentType="name"
+              autoCapitalize="words"
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => emailField.current?.focus()}
             />
           ) : null}
-
           <Field
-            label="Email"
-            icon="mail-outline"
+            ref={emailField}
+            label={t('Email')}
             value={email}
-            onChange={setEmail}
+            onChangeText={setEmail}
             placeholder="you@example.com"
             keyboardType="email-address"
+            autoComplete="email"
+            textContentType="username"
             autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordField.current?.focus()}
           />
-
-          <Field
-            label="Password"
-            icon="lock-closed-outline"
-            value={password}
-            onChange={setPassword}
-            placeholder="At least 6 characters"
-            autoCapitalize="none"
-            secureTextEntry
-          />
+          <View>
+            <Field
+              ref={passwordField}
+              label={t('Password')}
+              value={password}
+              onChangeText={setPassword}
+              placeholder={t('At least 6 characters')}
+              autoComplete={signingUp ? 'new-password' : 'current-password'}
+              textContentType={signingUp ? 'newPassword' : 'password'}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry={!reveal}
+              returnKeyType="go"
+              onSubmitEditing={() => void submit()}
+              style={{ paddingRight: 72 }}
+            />
+            <Bouncy
+              onPress={() => setReveal((shown) => !shown)}
+              hitSlop={8}
+              accessibilityLabel={reveal ? t('Hide password') : t('Show password')}
+              style={styles.reveal}>
+              <Text style={[Type.label, { color: c.textMuted }]}>{reveal ? t('Hide') : t('Show')}</Text>
+            </Bouncy>
+          </View>
         </View>
 
         {error ? (
-          <View style={[styles.error, { backgroundColor: c.surfaceSunken }]}>
-            <Ionicons name="alert-circle-outline" size={18} color={c.danger} />
-            <Text style={[Type.caption, { color: c.danger, flex: 1 }]}>{error}</Text>
-          </View>
+          <Notice icon="alert-circle" tone="danger">
+            {error}
+          </Notice>
         ) : null}
 
-        <Bouncy
-          onPress={submit}
-          haptic="medium"
-          disabled={busy}
-          style={[styles.cta, { backgroundColor: c.brand, opacity: busy ? 0.6 : 1 }]}>
-          <Text style={[Type.label, { color: c.onBrand }]}>
-            {busy ? 'One moment…' : mode === 'signUp' ? 'Create account' : 'Sign in'}
-          </Text>
-        </Bouncy>
-
-        <Bouncy
-          onPress={() => {
-            setMode(mode === 'signUp' ? 'signIn' : 'signUp');
-            setError(null);
-          }}
-          style={styles.switch}>
-          <Text style={[Type.caption, { color: c.textMuted }]}>
-            {mode === 'signUp' ? 'Already registered? ' : 'New here? '}
-            <Text style={{ color: c.brandStrong }}>
-              {mode === 'signUp' ? 'Sign in' : 'Create an account'}
-            </Text>
-          </Text>
-        </Bouncy>
-
-        <Text style={[Type.caption, styles.note, { color: c.textMuted }]}>
-          Your saved flats and alerts follow the account, not the phone. Add a mobile number later
-          from your profile — renters call it directly when you list a flat.
-        </Text>
+        <View style={{ gap: Space.xs }}>
+          <Button
+            label={signingUp ? t('Create account') : t('Sign in')}
+            loading={busy}
+            onPress={() => void submit()}
+          />
+          <Button
+            label={signingUp ? t('I already have an account') : t('I’m new here')}
+            variant="plain"
+            onPress={() => {
+              setMode(signingUp ? 'signIn' : 'signUp');
+              setError(null);
+            }}
+          />
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-function Field({
-  label,
-  icon,
-  value,
-  onChange,
-  placeholder,
-  keyboardType,
-  autoCapitalize,
-  secureTextEntry,
-}: {
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  value: string;
-  onChange: (next: string) => void;
-  placeholder: string;
-  keyboardType?: 'phone-pad' | 'numeric' | 'email-address';
-  autoCapitalize?: 'none' | 'sentences';
-  secureTextEntry?: boolean;
-}) {
-  const c = useTheme();
-
-  return (
-    <View style={{ gap: Space.xs }}>
-      <Text style={[Type.caption, { color: c.textMuted }]}>{label}</Text>
-      <View style={[styles.field, { backgroundColor: c.surface, borderColor: c.border }]}>
-        <Ionicons name={icon} size={18} color={c.textMuted} />
-        <TextInput
-          value={value}
-          onChangeText={onChange}
-          placeholder={placeholder}
-          placeholderTextColor={c.textMuted}
-          keyboardType={keyboardType}
-          autoCapitalize={autoCapitalize}
-          autoCorrect={false}
-          secureTextEntry={secureTextEntry}
-          style={[Type.body, { color: c.text, flex: 1, paddingVertical: Space.md }]}
-        />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  close: { alignSelf: 'flex-end' },
-  mark: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-    paddingHorizontal: Space.lg,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
-  error: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, padding: Space.md, borderRadius: Radius.md },
-  cta: { paddingVertical: Space.lg, borderRadius: Radius.md, alignItems: 'center' },
-  google: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space.sm,
-    paddingVertical: Space.lg,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
+  content: { paddingHorizontal: Space.xl, gap: Space.xl },
+  top: { flexDirection: 'row', justifyContent: 'flex-end', minHeight: 128 },
+  sign: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center' },
   divider: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
-  line: { flex: 1, height: StyleSheet.hairlineWidth },
-  switch: { alignItems: 'center' },
-  confirm: { flex: 1, alignItems: 'center', gap: Space.md, paddingHorizontal: Space.xl },
-  confirmCta: { alignSelf: 'stretch', marginTop: Space.sm },
-  note: { textAlign: 'center', lineHeight: 18 },
+  line: { flex: 1, height: 1 },
+  reveal: { position: 'absolute', right: Space.lg, top: 26, height: 52, justifyContent: 'center' },
+  confirm: { flex: 1, paddingHorizontal: Space.xl },
+  confirmMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space.xl },
+  center: { textAlign: 'center' },
 });

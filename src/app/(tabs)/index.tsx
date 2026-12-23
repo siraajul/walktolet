@@ -3,126 +3,234 @@ import {
   Camera,
   type CameraRef,
   GeoJSONSource,
+  type GeoJSONSourceRef,
   Layer,
   Map,
+  Marker,
   type PressEventWithFeatures,
   UserLocation,
-  ViewAnnotation,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   type NativeSyntheticEvent,
+  ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type ViewToken,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouncy } from '@/components/bouncy';
-import { ListingCard } from '@/components/listing-card';
-import { SkeletonCard } from '@/components/skeleton';
+import { CARD_HEIGHT, ListingCard } from '@/components/listing-card';
 import { PricePin } from '@/components/price-pin';
+import { SignPin } from '@/components/sign-pin';
+import { SkeletonCard } from '@/components/skeleton';
+import { Button, Chip, IconButton } from '@/components/ui/kit';
 import { Radius, Shadow, Space, Type, useMapStyle, useTheme } from '@/constants/design';
-import { type Listing, isDirectFromOwner, toFeatureCollection } from '@/lib/listings';
+import { staggerDelay } from '@/constants/motion';
+import { useLocationAllowed } from '@/hooks/use-location-allowed';
+import { type PinPhase, usePinDrop } from '@/hooks/use-pin-drop';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
+import { useCommunity } from '@/lib/community';
+import { countActiveFilters, type Filters, formatBudget, NO_FILTERS } from '@/lib/filters';
+import { distanceMeters, type Listing, type Place, toFeatureCollection } from '@/lib/listings';
+import { comparableFlats, flatsIn, rentRange } from '@/lib/rents';
+import { msg, t } from '@/lib/i18n';
+import { placeName } from '@/lib/places';
+import { signMatches } from '@/lib/signs';
 import { useStore } from '@/lib/store';
 
 const DHAKA: [number, number] = [90.4074, 23.7806];
-const CARD_WIDTH = 248;
-const CARD_GAP = 12;
-/** Image (104) + body — keeps the locate button clear of the rail. */
-const CARD_HEIGHT = 196;
-const RAIL_OFFSET = 76;
+const CARD_GAP = 10;
+/** Boards are real views, so they wait until few enough fit on screen. */
+const PIN_ZOOM = 12.5;
 
-type Filter = { key: string; label: string; test: (listing: Listing) => boolean };
-
-const FILTERS: Filter[] = [
-  { key: 'all', label: 'All', test: () => true },
-  { key: 'family', label: 'Family', test: (l) => l.tenantType !== 'bachelor' },
-  { key: 'bachelor', label: 'Bachelor', test: (l) => l.tenantType !== 'family' },
-  { key: 'budget', label: 'Under ৳20k', test: (l) => l.rent < 20000 },
-  { key: 'owner', label: 'No broker', test: isDirectFromOwner },
-  { key: 'advance', label: 'Advance ≤ 1mo', test: (l) => (l.advanceMonths ?? 99) <= 1 },
-  { key: 'big', label: '3+ beds', test: (l) => l.beds >= 3 },
+/** The filters worth one tap. Everything else lives in the sheet. */
+const QUICK: { label: string; on: (f: Filters) => boolean; set: (on: boolean) => Partial<Filters> }[] = [
+  {
+    label: msg('Family'),
+    on: (f) => f.tenantType === 'family',
+    set: (on) => ({ tenantType: on ? 'family' : 'any' }),
+  },
+  {
+    label: msg('Bachelor'),
+    on: (f) => f.tenantType === 'bachelor',
+    set: (on) => ({ tenantType: on ? 'bachelor' : 'any' }),
+  },
+  { label: msg('No broker'), on: (f) => f.ownerOnly, set: (on) => ({ ownerOnly: on }) },
+  { label: msg('1 month advance'), on: (f) => f.lowAdvance, set: (on) => ({ lowAdvance: on }) },
+  { label: msg('3+ beds'), on: (f) => f.minBeds >= 3, set: (on) => ({ minBeds: on ? 3 : 0 }) },
 ];
+
+/**
+ * The same drop for the zoomed-out dots, which the map engine draws itself.
+ * It can only move a whole layer, so these fall together.
+ */
+function layerDrop(phase: PinPhase) {
+  const up = phase === 'raised' || phase === 'poised';
+  const translate: [number, number] = [0, up ? -44 : 0];
+  const opacity = up ? 0 : 1;
+  // The map applies a layer's keys in no fixed order, so a value that changes
+  // together with its timing can move on the old timing: on iOS the circles
+  // jumped while their prices fell. Timing therefore changes a phase early.
+  // Lifting is instant: nobody should see the old answer float away.
+  const timed = phase === 'poised' || phase === 'falling';
+  const move = { duration: timed ? 420 : 0, delay: 0 };
+  const fade = { duration: timed ? 160 : 0, delay: 0 };
+  return {
+    circle: {
+      'circle-translate': translate,
+      'circle-translate-transition': move,
+      'circle-opacity': opacity,
+      'circle-opacity-transition': fade,
+      'circle-stroke-opacity': opacity,
+      'circle-stroke-opacity-transition': fade,
+    },
+    text: {
+      'text-translate': translate,
+      'text-translate-transition': move,
+      'text-opacity': opacity,
+      'text-opacity-transition': fade,
+    },
+    // Opacity alone left the old cluster numbers hanging for a moment without
+    // their circles. Hiding the layers takes everything away at once.
+    layout: { visibility: up ? ('none' as const) : ('visible' as const) },
+  };
+}
 
 export default function MapScreen() {
   const c = useTheme();
   const mapStyle = useMapStyle();
   const insets = useSafeAreaInsets();
+  const tabBar = useTabBarSpace();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(340, width - 56);
+
+  const {
+    availableListings,
+    matchingListings,
+    ready,
+    loading,
+    error,
+    usingSamples,
+    refresh,
+    filters,
+    setFilters,
+    focus: searchFocus,
+    setFocus,
+  } = useStore();
+
+  const { signs, anchor } = useCommunity();
+  const [locationAllowed, recheckLocation] = useLocationAllowed();
 
   const camera = useRef<CameraRef>(null);
+  const source = useRef<GeoJSONSourceRef>(null);
   const rail = useRef<FlatList<Listing>>(null);
   /** Map centre, so "alert me about this area" needs no address typing. */
   const center = useRef<[number, number]>(DHAKA);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [filterKey, setFilterKey] = useState('all');
   /**
-   * Pills are real views, so they only render once the map is close enough for
-   * the count to stay small — clusters carry the wider zooms.
+   * True until a finger moves the rail, and again whenever the app moves it.
+   * Only a swipe should steer the map; otherwise the first card would drag it.
    */
+  const steering = useRef(true);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(11);
-  const showPins = zoom >= 13.5;
+  /** The place last searched for, or picked in onboarding. */
+  const [area, setArea] = useState<Place | null>(null);
+  const showPins = zoom >= PIN_ZOOM;
+  const activeFilters = countActiveFilters(filters);
 
-  // Aliased: this screen already has a local focus() for selecting a pin.
-  const { availableListings, ready, focus: searchFocus, setFocus } = useStore();
-
-  /** Search sets a target area; fly there once, then clear it. */
+  /** Search and onboarding set a target area; fly there once, then clear it. */
   useEffect(() => {
     if (!searchFocus) return;
-    camera.current?.flyTo({ center: [searchFocus.lng, searchFocus.lat], zoom: 14 });
-    setFocus(null);
+    // A beat for the map to exist when arriving straight from onboarding.
+    const timer = setTimeout(() => {
+      camera.current?.flyTo({ center: [searchFocus.lng, searchFocus.lat], zoom: 13.5, duration: 1200 });
+      setArea(searchFocus);
+      rail.current?.scrollToOffset({ offset: 0, animated: false });
+      setFocus(null);
+    }, 250);
+    return () => clearTimeout(timer);
   }, [searchFocus, setFocus]);
 
+  // Having asked for an area, the first card should be a flat in it.
   const listings = useMemo(() => {
-    const filter = FILTERS.find((f) => f.key === filterKey) ?? FILTERS[0];
-    return availableListings.filter(filter.test);
-  }, [availableListings, filterKey]);
+    if (!area) return matchingListings;
+    const from = (listing: Listing) => distanceMeters(area.lat, area.lng, listing.lat, listing.lng);
+    return [...matchingListings].sort((a, b) => from(a) - from(b));
+  }, [area, matchingListings]);
+
+  /** Lowest and highest rent for the place named in the search bar. */
+  const rents = useMemo(
+    () => rentRange(flatsIn(comparableFlats(availableListings, filters, anchor), area)),
+    [area, availableListings, filters, anchor]
+  );
+
+  const phase = usePinDrop(listings, usePathname() === '/');
+  const drop = layerDrop(phase);
+
+  /** Boards people photographed. Not flats, so they stay out of the counts. */
+  const boards = useMemo(() => signs.filter((sign) => signMatches(sign, filters, anchor)), [signs, filters, anchor]);
 
   const shape = useMemo(() => toFeatureCollection(listings), [listings]);
 
-  const focus = (listing: Listing, index: number) => {
+  const select = (listing: Listing, index: number) => {
     setSelectedId(listing.id);
+    steering.current = true;
     rail.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
-    camera.current?.easeTo({ center: [listing.lng, listing.lat], zoom: 15, duration: 400 });
+    camera.current?.easeTo({
+      center: [listing.lng, listing.lat],
+      zoom: Math.max(zoom, 14),
+      duration: 400,
+    });
   };
 
-  /** Clusters are excluded by the layer filter, so features here are always leaves. */
-  const handlePress = (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
-    const id = event.nativeEvent.features[0]?.properties?.id as string | undefined;
-    const index = listings.findIndex((listing) => listing.id === id);
-    if (index >= 0) focus(listings[index], index);
+  const pressSource = async (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
+    const feature = event.nativeEvent.features[0];
+    if (!feature) return;
+
+    // A cluster opens up; tapping one used to do nothing at all.
+    if (feature.properties?.point_count && feature.geometry.type === 'Point') {
+      const [lng, lat] = feature.geometry.coordinates;
+      const target = await source.current
+        ?.getClusterExpansionZoom(Number(feature.properties.cluster_id))
+        .catch(() => zoom + 2);
+      camera.current?.easeTo({ center: [lng, lat], zoom: (target ?? zoom + 2) + 0.2, duration: 450 });
+      return;
+    }
+
+    const index = listings.findIndex((listing) => listing.id === feature.properties?.id);
+    if (index >= 0) select(listings[index], index);
   };
 
   /**
    * Swiping the rail drives the map, so the two stay in sync both ways.
    *
    * FlatList throws if onViewableItemsChanged changes identity, so the handler
-   * has to be stable — but it also needs the current listings. Keeping the
-   * implementation in a ref updated by an effect gives both: the callback
-   * passed down never changes, and it always calls the latest closure. The
-   * previous version read `.current` during render, which is unsafe under
-   * concurrent rendering because a render can be thrown away.
+   * has to be stable, but it also needs current state. A ref updated by an
+   * effect gives both without reading `.current` during render.
    */
   const onViewable = ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    if (steering.current) return;
     const listing = viewableItems[0]?.item as Listing | undefined;
     if (!listing) return;
 
     setSelectedId(listing.id);
-    camera.current?.easeTo({ center: [listing.lng, listing.lat], duration: 300 });
+    camera.current?.easeTo({ center: [listing.lng, listing.lat], duration: 350 });
   };
-
   const onViewableRef = useRef(onViewable);
-
   useEffect(() => {
     onViewableRef.current = onViewable;
   });
-
   const handleViewable = useCallback(
     (info: { viewableItems: ViewToken[] }) => onViewableRef.current(info),
     []
@@ -130,16 +238,20 @@ export default function MapScreen() {
 
   const locateMe = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return;
-
-    const position = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-    camera.current?.flyTo({
-      center: [position.coords.longitude, position.coords.latitude],
-      zoom: 15,
-    });
+    if (status !== 'granted') {
+      Alert.alert(t('Location is off'), t('Allow location in Settings to centre the map on you.'));
+      return;
+    }
+    recheckLocation();
+    const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    setArea(null);
+    camera.current?.flyTo({ center: [position.coords.longitude, position.coords.latitude], zoom: 15 });
   };
+
+  const createAlert = () =>
+    router.push(`/alerts?lat=${center.current[1]}&lng=${center.current[0]}`);
+
+  const offline = Boolean(error);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
@@ -147,268 +259,376 @@ export default function MapScreen() {
         style={StyleSheet.absoluteFill}
         mapStyle={mapStyle}
         attribution
+        attributionPosition={{ top: insets.top + 122, right: 12 }}
         logo={false}
         onRegionDidChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
           center.current = event.nativeEvent.center;
           setZoom(event.nativeEvent.zoom);
         }}>
         <Camera ref={camera} initialViewState={{ center: DHAKA, zoom: 11 }} />
-        <UserLocation />
+        {locationAllowed ? <UserLocation /> : null}
 
         <GeoJSONSource
+          ref={source}
           id="listings"
           data={shape}
           cluster
-          clusterRadius={52}
-          clusterMaxZoom={14}
-          onPress={handlePress}>
-          {/* Soft halo behind clusters so they read against busy map detail */}
-          <Layer
-            id="cluster-halo"
-            type="circle"
-            source="listings"
-            filter={['has', 'point_count']}
-            paint={{
-              'circle-color': c.brand,
-              'circle-opacity': 0.18,
-              'circle-radius': ['step', ['get', 'point_count'], 26, 5, 32, 20, 40],
-            }}
-          />
+          clusterRadius={46}
+          clusterMaxZoom={Math.floor(PIN_ZOOM)}
+          onPress={pressSource}>
           <Layer
             id="cluster-circle"
             type="circle"
             source="listings"
+            maxzoom={PIN_ZOOM}
             filter={['has', 'point_count']}
+            layout={drop.layout}
             paint={{
               'circle-color': c.brand,
-              'circle-radius': ['step', ['get', 'point_count'], 17, 5, 22, 20, 28],
-              'circle-stroke-width': 2.5,
-              'circle-stroke-color': '#FFFFFF',
+              'circle-radius': ['step', ['get', 'point_count'], 19, 5, 24, 20, 30],
+              'circle-stroke-width': 3,
+              'circle-stroke-color': c.board,
+              ...drop.circle,
             }}
           />
           <Layer
             id="cluster-count"
             type="symbol"
             source="listings"
+            maxzoom={PIN_ZOOM}
             filter={['has', 'point_count']}
             layout={{
               'text-field': ['get', 'point_count_abbreviated'],
               'text-font': ['Noto Sans Bold'],
-              'text-size': 13,
+              'text-size': 14,
+              'text-allow-overlap': true,
+              ...drop.layout,
             }}
-            paint={{ 'text-color': '#FFFFFF' }}
+            paint={{ 'text-color': c.onBrand, ...drop.text }}
           />
-
-          {/* Individual listing — the pin is the price */}
+          {/* Zoomed out, a lone flat is a dot of board with its price on it. */}
           <Layer
             id="pin-body"
             type="circle"
             source="listings"
-            maxzoom={13.5}
+            maxzoom={PIN_ZOOM}
             filter={['!', ['has', 'point_count']]}
+            layout={drop.layout}
             paint={{
-              'circle-color': '#FFFFFF',
+              'circle-color': ['case', ['==', ['get', 'id'], selectedId ?? ''], c.brand, c.board],
               'circle-radius': 19,
               'circle-stroke-width': 2,
-              'circle-stroke-color': c.brand,
-            }}
-          />
-          {/* Selected pin inverts to solid brand — drawn above the default body */}
-          <Layer
-            id="pin-selected"
-            type="circle"
-            source="listings"
-            maxzoom={13.5}
-            filter={['all', ['!', ['has', 'point_count']], ['==', ['get', 'id'], selectedId ?? '']]}
-            paint={{
-              'circle-color': c.brand,
-              'circle-radius': 22,
-              'circle-stroke-width': 3,
-              'circle-stroke-color': '#FFFFFF',
+              'circle-stroke-color': c.surface,
+              ...drop.circle,
             }}
           />
           <Layer
             id="pin-label"
             type="symbol"
             source="listings"
-            maxzoom={13.5}
+            maxzoom={PIN_ZOOM}
             filter={['!', ['has', 'point_count']]}
             layout={{
               'text-field': ['get', 'label'],
               'text-font': ['Noto Sans Bold'],
-              'text-size': 12,
+              'text-size': 11.5,
               'text-allow-overlap': true,
+              ...drop.layout,
             }}
             paint={{
-              'text-color': [
-                'case',
-                ['==', ['get', 'id'], selectedId ?? ''],
-                '#FFFFFF',
-                c.brandStrong,
-              ],
+              'text-color': ['case', ['==', ['get', 'id'], selectedId ?? ''], c.onBrand, c.onBoard],
+              ...drop.text,
             }}
           />
         </GeoJSONSource>
 
         {showPins
           ? listings.map((listing, index) => (
-              <ViewAnnotation
+              <Marker
                 key={listing.id}
                 id={`pin-${listing.id}`}
                 lngLat={[listing.lng, listing.lat]}
                 anchor="bottom"
-                onSelect={() => focus(listing, index)}>
-                <PricePin listing={listing} selected={listing.id === selectedId} colors={c} />
-              </ViewAnnotation>
+                onPress={() => select(listing, index)}>
+                <PricePin
+                  listing={listing}
+                  selected={listing.id === selectedId}
+                  colors={c}
+                  phase={phase}
+                  delay={staggerDelay(index)}
+                />
+              </Marker>
             ))
           : null}
+
+        {boards.map((sign) => (
+          <Marker
+            key={sign.id}
+            id={`sign-${sign.id}`}
+            lngLat={[sign.lng, sign.lat]}
+            anchor="bottom"
+            onPress={() => router.push(`/sign/${sign.id}`)}>
+            <SignPin sign={sign} colors={c} />
+          </Marker>
+        ))}
+        {anchor ? (
+          <Marker id="anchor" lngLat={[anchor.lng, anchor.lat]} onPress={() => router.push('/anchor')}>
+            <View style={[styles.anchor, Shadow.card, { backgroundColor: c.brand, borderColor: c.onBrand }]}>
+              <Ionicons name="flag" size={15} color={c.onBrand} />
+            </View>
+          </Marker>
+        ) : null}
       </Map>
 
-      {/* Floating search + filters */}
-      <View style={[styles.top, { paddingTop: insets.top + Space.sm }]}>
-        <Bouncy
-          onPress={() => router.push('/search')}
-          style={[styles.search, Shadow.float, { backgroundColor: c.surface }]}>
-          <Ionicons name="search" size={18} color={c.textMuted} />
-          <Text style={[Type.body, { color: c.textMuted, flex: 1 }]}>Search area in Dhaka</Text>
-          <View style={[styles.searchCount, { backgroundColor: c.brandSoft }]}>
-            <Text style={[Type.micro, { color: c.brandStrong }]}>{listings.length}</Text>
-          </View>
-        </Bouncy>
+      <View style={[styles.top, { paddingTop: insets.top + Space.sm }]} pointerEvents="box-none">
+        <View style={styles.searchRow}>
+          <Bouncy
+            onPress={() => router.push('/search')}
+            accessibilityLabel={t('Search an area')}
+            style={[styles.search, Shadow.float, { backgroundColor: c.surface }]}>
+            <Ionicons name="search" size={20} color={c.text} />
+            <View style={{ flex: 1 }}>
+              <Text style={[Type.label, { color: c.text }]} numberOfLines={1}>
+                {area ? placeName(area.label) : t('All of Dhaka')}
+              </Text>
+              <Text style={[Type.caption, { color: c.textMuted }]} numberOfLines={1}>
+                {filters.maxRent === null
+                  ? formatBudget(null)
+                  : t('{rent} or less', { rent: formatBudget(filters.maxRent) })}
+              </Text>
+            </View>
+          </Bouncy>
+          <IconButton
+            icon="options"
+            label={t('Filters')}
+            badge={activeFilters}
+            onPress={() => router.push('/filters')}
+            style={styles.filterButton}
+          />
+        </View>
 
-        <FlatList
-          data={FILTERS}
+        <ScrollView
           horizontal
-          keyExtractor={(item) => item.key}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-          renderItem={({ item }) => {
-            const active = item.key === filterKey;
+          contentContainerStyle={styles.chips}>
+          <Chip
+            label={anchor ? t('Near {place}', { place: placeName(anchor.label) }) : t('Near my work')}
+            active={Boolean(anchor) && filters.withinKm !== null}
+            raised
+            onPress={() => {
+              if (!anchor) return router.push('/anchor');
+              setFilters({ withinKm: filters.withinKm === null ? 5 : null });
+              setSelectedId(null);
+            }}
+          />
+          {QUICK.map((quick) => {
+            const active = quick.on(filters);
             return (
-              <Bouncy
+              <Chip
+                key={quick.label}
+                label={t(quick.label)}
+                active={active}
+                raised
                 onPress={() => {
-                  setFilterKey(item.key);
+                  setFilters(quick.set(!active));
                   setSelectedId(null);
                 }}
-                haptic="light"
-                style={[
-                  styles.chip,
-                  Shadow.card,
-                  { backgroundColor: active ? c.brand : c.surface },
-                ]}>
-                <Text style={[Type.label, { color: active ? c.onBrand : c.text }]}>
-                  {item.label}
-                </Text>
-              </Bouncy>
+              />
             );
-          }}
-        />
+          })}
+        </ScrollView>
+
+        {availableListings.length ? (
+          <Bouncy
+            onPress={() =>
+              router.push(
+                area ? { pathname: '/rents', params: { ...area } } : { pathname: '/rents' }
+              )
+            }
+            hitSlop={{ top: 4, bottom: 6 }}
+            accessibilityLabel={
+              !rents
+                ? t('Compare rents by area')
+                : rents.count === 1
+                  ? `${t('Only flat here')}, ${formatBudget(rents.low.rent)}`
+                  : t('Lowest rent {low}, highest {high}', {
+                      low: formatBudget(rents.low.rent),
+                      high: formatBudget(rents.high.rent),
+                    })
+            }
+            accessibilityHint={t('Opens rents for this area')}
+            style={[styles.rents, Shadow.card, { backgroundColor: c.surface }]}>
+            <Ionicons name="stats-chart" size={14} color={c.text} />
+            <Text style={[Type.caption, { color: c.textMuted }]} numberOfLines={1}>
+              {!rents ? (
+                t('Compare rents by area')
+              ) : rents.count === 1 ? (
+                <>
+                  {t('Only flat here')} <Text style={[Type.micro, { color: c.text }]}>{formatBudget(rents.low.rent)}</Text>
+                </>
+              ) : (
+                <>
+                  {t('Lowest')} <Text style={[Type.micro, { color: c.text }]}>{formatBudget(rents.low.rent)}</Text>
+                  {'   '}{t('Highest')} <Text style={[Type.micro, { color: c.text }]}>{formatBudget(rents.high.rent)}</Text>
+                </>
+              )}
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={c.textMuted} />
+          </Bouncy>
+        ) : null}
       </View>
 
-      {/* Before the first read lands, the rail shows the shape of the answer.
-          An empty map is indistinguishable from "no flats here", which is the
-          worst thing this screen can say when it simply has not loaded. */}
-      {!ready ? (
-        <View
-          style={[styles.rail, styles.skeletonRail, { bottom: insets.bottom + RAIL_OFFSET }]}
-          pointerEvents="none">
-          <SkeletonCard width={CARD_WIDTH} />
-          <SkeletonCard width={CARD_WIDTH} />
+      <View
+        style={[styles.bottom, { bottom: tabBar + Space.md }]}
+        pointerEvents="box-none">
+        <View style={styles.tools} pointerEvents="box-none">
+          {offline ? (
+            <Bouncy
+              onPress={refresh}
+              disabled={loading}
+              style={[styles.pill, Shadow.float, { backgroundColor: c.danger }]}>
+              <Ionicons name="cloud-offline" size={17} color={c.canvas} />
+              <Text style={[Type.label, { color: c.canvas }]}>
+                {loading ? t('Retrying…') : usingSamples ? t('Offline: sample flats') : t('Offline. Retry')}
+              </Text>
+            </Bouncy>
+          ) : (
+            <Bouncy
+              onPress={createAlert}
+              style={[styles.pill, Shadow.float, { backgroundColor: c.surface }]}>
+              <Ionicons name="notifications" size={17} color={c.text} />
+              <Text style={[Type.label, { color: c.text }]}>{t('Alert me here')}</Text>
+            </Bouncy>
+          )}
+          <View style={{ flex: 1 }} />
+          <IconButton icon="camera" label={t('Snap a To-Let sign')} onPress={() => router.push('/snap')} />
+          <IconButton icon="locate" label={t('Centre on me')} onPress={locateMe} />
         </View>
-      ) : null}
 
-      <FlatList
-        ref={rail}
-        data={ready ? listings : []}
-        horizontal
-        keyExtractor={(item) => item.id}
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={CARD_WIDTH + CARD_GAP}
-        decelerationRate="fast"
-        style={[styles.rail, { bottom: insets.bottom + RAIL_OFFSET }]}
-        contentContainerStyle={{ paddingHorizontal: Space.lg, gap: CARD_GAP }}
-        onViewableItemsChanged={handleViewable}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-        getItemLayout={(_, index) => ({
-          length: CARD_WIDTH + CARD_GAP,
-          offset: (CARD_WIDTH + CARD_GAP) * index,
-          index,
-        })}
-        renderItem={({ item, index }) => (
-          <ListingCard
-            listing={item}
-            selected={item.id === selectedId}
-            width={CARD_WIDTH}
-            index={index}
-            onPress={() => router.push(`/listing/${item.id}`)}
+        {/* Until the first read lands, the rail shows the shape of the answer.
+            An empty map is indistinguishable from "no flats here". */}
+        {!ready && !listings.length ? (
+          <View style={styles.skeletons} pointerEvents="none">
+            <SkeletonCard width={cardWidth} />
+            <SkeletonCard width={cardWidth} />
+          </View>
+        ) : listings.length ? (
+          <FlatList
+            ref={rail}
+            data={listings}
+            horizontal
+            keyExtractor={(item) => item.id}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={cardWidth + CARD_GAP}
+            decelerationRate="fast"
+            contentContainerStyle={styles.rail}
+            onScrollBeginDrag={() => {
+              steering.current = false;
+            }}
+            onViewableItemsChanged={handleViewable}
+            viewabilityConfig={VIEWABILITY}
+            getItemLayout={(_, index) => ({
+              length: cardWidth + CARD_GAP,
+              offset: (cardWidth + CARD_GAP) * index,
+              index,
+            })}
+            renderItem={({ item }) => (
+              <ListingCard
+                listing={item}
+                selected={item.id === selectedId}
+                width={cardWidth}
+                onPress={() => router.push(`/listing/${item.id}`)}
+              />
+            )}
           />
+        ) : (
+          <View style={[styles.none, Shadow.card, { backgroundColor: c.surface }]}>
+            <Text style={[Type.title, { color: c.text }]}>
+              {activeFilters ? t('No flats match') : t('No flats listed yet')}
+            </Text>
+            <Text style={[Type.caption, { color: c.textMuted }]}>
+              {activeFilters
+                ? t('Loosen the filters, or set an alert for when one comes up.')
+                : t('Set an alert and we’ll show you the first one here.')}
+            </Text>
+            <View style={styles.noneActions}>
+              {activeFilters ? (
+                <Button
+                  label={t('Clear filters')}
+                  variant="quiet"
+                  style={styles.noneButton}
+                  onPress={() => setFilters(NO_FILTERS)}
+                />
+              ) : null}
+              <Button label={t('Alert me')} style={styles.noneButton} onPress={createAlert} />
+            </View>
+          </View>
         )}
-      />
-
-      {/* Rendered after the rail so they paint above it */}
-      <Bouncy
-        onPress={locateMe}
-        style={[
-          styles.fab,
-          Shadow.float,
-          { backgroundColor: c.surface, bottom: insets.bottom + RAIL_OFFSET + CARD_HEIGHT + Space.md },
-        ]}>
-        <Ionicons name="locate" size={20} color={c.brandStrong} />
-      </Bouncy>
-
-      {/* Nothing free here today is the normal case — let them be told later. */}
-      <Bouncy
-        onPress={() =>
-          router.push(`/alerts?lat=${center.current[1]}&lng=${center.current[0]}`)
-        }
-        style={[
-          styles.alertFab,
-          Shadow.float,
-          {
-            backgroundColor: c.brand,
-            bottom: insets.bottom + RAIL_OFFSET + CARD_HEIGHT + Space.md + 52,
-          },
-        ]}>
-        <Ionicons name="notifications-outline" size={17} color={c.onBrand} />
-        <Text style={[Type.caption, { color: c.onBrand }]}>Alert me here</Text>
-      </Bouncy>
+      </View>
     </View>
   );
 }
 
+const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
+
 const styles = StyleSheet.create({
   top: { position: 'absolute', left: 0, right: 0, top: 0, gap: Space.md },
+  searchRow: { flexDirection: 'row', gap: Space.sm, paddingHorizontal: Space.lg },
   search: {
-    marginHorizontal: Space.lg,
+    flex: 1,
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+    paddingHorizontal: Space.lg,
+    borderRadius: Radius.lg,
+  },
+  filterButton: { width: 56, height: 56, borderRadius: Radius.lg },
+  chips: { paddingHorizontal: Space.lg, gap: Space.sm, paddingBottom: Space.md },
+  rents: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+    minHeight: 36,
+    marginLeft: Space.lg,
+    marginTop: -Space.md,
+    paddingHorizontal: Space.md,
+    borderRadius: Radius.pill,
+  },
+  bottom: { position: 'absolute', left: 0, right: 0 },
+  tools: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.sm,
     paddingHorizontal: Space.lg,
-    height: 48,
-    borderRadius: Radius.pill,
   },
-  searchCount: { paddingHorizontal: Space.sm, paddingVertical: 3, borderRadius: Radius.pill },
-  chips: { paddingHorizontal: Space.lg, gap: Space.sm },
-  chip: { paddingHorizontal: Space.lg, paddingVertical: Space.sm, borderRadius: Radius.pill },
-  fab: {
-    position: 'absolute',
-    right: Space.lg,
-    width: 44,
-    height: 44,
+  anchor: {
+    width: 32,
+    height: 32,
     borderRadius: Radius.pill,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  skeletonRail: { flexDirection: 'row', gap: CARD_GAP, paddingHorizontal: Space.lg },
-  rail: { position: 'absolute', left: 0, right: 0 },
-  alertFab: {
-    position: 'absolute',
-    right: Space.lg,
+  pill: {
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.xs,
-    paddingHorizontal: Space.md,
-    height: 40,
+    gap: Space.sm,
+    paddingHorizontal: Space.lg,
     borderRadius: Radius.pill,
   },
+  rail: { paddingHorizontal: Space.lg, paddingVertical: Space.md, gap: CARD_GAP },
+  skeletons: { flexDirection: 'row', gap: CARD_GAP, padding: Space.lg, paddingVertical: Space.md },
+  none: {
+    minHeight: CARD_HEIGHT,
+    margin: Space.lg,
+    marginVertical: Space.md,
+    padding: Space.lg,
+    gap: 4,
+    borderRadius: Radius.lg,
+  },
+  noneActions: { flexDirection: 'row', gap: Space.sm, marginTop: Space.sm },
+  noneButton: { flex: 1, minHeight: 46, paddingHorizontal: Space.md },
 });

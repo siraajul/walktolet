@@ -59,3 +59,7 @@ firebase-service-account.json
 # Duplicate skills tree written by the skills CLI for non-Claude agents.
 # The canonical copy is .agents/skills, which .claude/skills symlinks to.
 agent/
+
+# build output of local native modules
+modules/*/android/build/
+modules/*/ios/build/

@@ -1,126 +1,115 @@
-import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Bouncy } from '@/components/bouncy';
 import { ListingPhoto } from '@/components/listing-photo';
 import { SaveButton } from '@/components/save-button';
 import { Radius, Shadow, Space, Type, tenantColor, useTheme } from '@/constants/design';
-import { staggerDelay } from '@/constants/motion';
+import { useCommunity } from '@/lib/community';
 import { type Listing, formatRentFull } from '@/lib/listings';
+import { awayFrom, placeName } from '@/lib/places';
+import { digits, msg, t } from '@/lib/i18n';
 
-const TENANT_LABEL: Record<Listing['tenantType'], string> = {
-  family: 'FAMILY',
-  bachelor: 'BACHELOR',
-  any: 'EITHER',
+export const TENANT_LABEL: Record<Listing['tenantType'], string> = {
+  family: msg('Family'),
+  bachelor: msg('Bachelor'),
+  any: msg('Family or bachelor'),
 };
 
+export const CARD_HEIGHT = 132;
+
+/** Colour carries the category, so the eye sorts before it reads. */
+export function TenantTag({ type }: { type: Listing['tenantType'] }) {
+  const c = useTheme();
+  const tenant = tenantColor(type, c);
+  return (
+    <View style={[styles.tag, { backgroundColor: tenant.bg }]}>
+      <Text style={[Type.micro, { color: tenant.fg }]}>{t(TENANT_LABEL[type])}</Text>
+    </View>
+  );
+}
+
+/** "2 bed · 1 bath · 750 sqft", skipping a size the owner never gave. */
+export function specLine(listing: Pick<Listing, 'beds' | 'baths' | 'sizeSqft'>): string {
+  const parts = [
+    t('{n} bed', { n: listing.beds }),
+    t('{n} bath', { n: listing.baths }),
+  ];
+  if (listing.sizeSqft) parts.push(t('{n} sqft', { n: digits(listing.sizeSqft.toLocaleString('en-US')) }));
+  return parts.join(' · ');
+}
+
 /**
- * The card shown in the map's bottom rail. Kept deliberately compact: it floats
- * over the map, so it must not swallow the very thing it is annotating.
+ * The card in the map's bottom rail.
  *
- * Cards arrive as a wave rather than a wall — the stagger is what turns "the
- * list appeared" into "the list arrived", and it costs nothing because the
- * whole thing runs on the UI thread.
+ * Wide and short, because height is what covers the map. The photo sits at the
+ * side so the rent, the area and the tenant type all fit on one line of sight.
  */
 export function ListingCard({
   listing,
   selected,
   width,
-  index = 0,
   onPress,
 }: {
   listing: Listing;
   selected: boolean;
   width: number;
-  /** Position in the rail, for the entrance stagger. */
-  index?: number;
   onPress: () => void;
 }) {
   const c = useTheme();
-  const tenant = tenantColor(listing.tenantType, c);
+  const { anchor } = useCommunity();
 
   return (
-    <Animated.View entering={FadeInDown.delay(staggerDelay(index)).springify().damping(16)}>
-      <Bouncy
-        onPress={onPress}
-        scaleTo={0.97}
-        style={[
-          styles.card,
-          Shadow.card,
-          {
-            width,
-            backgroundColor: c.surface,
-            borderColor: selected ? c.brand : 'transparent',
-          },
-        ]}>
-        <View style={styles.imageWrap}>
-          <ListingPhoto listing={listing} style={styles.image} />
-
-          {/* Colour carries the category, so the eye sorts before it reads. */}
-          <View style={[styles.badge, { backgroundColor: tenant.bg }]}>
-            <Text style={[Type.micro, { color: tenant.fg }]}>
-              {TENANT_LABEL[listing.tenantType]}
+    <Bouncy
+      onPress={onPress}
+      accessibilityLabel={`${formatRentFull(listing.rent)}, ${listing.title}, ${placeName(listing.area)}`}
+      style={[
+        styles.card,
+        Shadow.card,
+        { width, backgroundColor: c.surface, borderColor: selected ? c.brand : c.surface },
+      ]}>
+      <ListingPhoto listing={listing} style={styles.photo} />
+      <View style={styles.body}>
+        <Text style={[Type.price, { color: c.text }]}>{formatRentFull(listing.rent)}</Text>
+        <Text style={[Type.label, { color: c.text }]} numberOfLines={1}>
+          {placeName(listing.area)}
+        </Text>
+        <Text style={[Type.caption, { color: c.textMuted }]} numberOfLines={1}>
+          {specLine(listing)}
+        </Text>
+        <View style={{ flex: 1 }} />
+        <View style={styles.foot}>
+          <TenantTag type={listing.tenantType} />
+          {anchor ? (
+            <Text style={[Type.caption, { color: c.textMuted, flexShrink: 1 }]} numberOfLines={1}>
+              {awayFrom(listing, anchor)}
             </Text>
-          </View>
-
-          <SaveButton listingId={listing.id} size={17} style={styles.save} />
+          ) : null}
         </View>
-
-        <View style={styles.body}>
-          <Text style={[Type.price, { color: c.text }]}>{formatRentFull(listing.rent)}</Text>
-          <Text style={[Type.label, { color: c.text }]} numberOfLines={1}>
-            {listing.title}
-          </Text>
-
-          <View style={styles.metaRow}>
-            <Meta icon="location-outline" text={listing.area} color={c.textMuted} />
-            <Meta icon="bed-outline" text={`${listing.beds}`} color={c.textMuted} />
-            <Meta icon="resize-outline" text={`${listing.sizeSqft} sqft`} color={c.textMuted} />
-          </View>
-        </View>
-      </Bouncy>
-    </Animated.View>
-  );
-}
-
-function Meta({
-  icon,
-  text,
-  color,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  text: string;
-  color: string;
-}) {
-  return (
-    <View style={styles.meta}>
-      <Ionicons name={icon} size={13} color={color} />
-      <Text style={[Type.caption, { color }]} numberOfLines={1}>
-        {text}
-      </Text>
-    </View>
+      </View>
+      <SaveButton listingId={listing.id} size={20} variant="plain" style={styles.save} />
+    </Bouncy>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
+    height: CARD_HEIGHT,
+    flexDirection: 'row',
     borderRadius: Radius.lg,
-    borderWidth: 2,
-    overflow: 'hidden',
+    borderWidth: 2.5,
   },
-  imageWrap: { height: 104 },
-  image: { width: '100%', height: '100%' },
-  badge: {
-    position: 'absolute',
-    top: Space.sm,
-    left: Space.sm,
+  photo: {
+    width: 112,
+    borderTopLeftRadius: Radius.lg - 3,
+    borderBottomLeftRadius: Radius.lg - 3,
+  },
+  body: { flex: 1, padding: Space.md, paddingRight: Space.sm, gap: 1 },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
+  save: { position: 'absolute', top: 3, right: 3 },
+  tag: {
+    alignSelf: 'flex-start',
     paddingHorizontal: Space.sm,
     paddingVertical: 3,
-    borderRadius: Radius.pill,
+    borderRadius: 6,
   },
-  save: { position: 'absolute', top: Space.sm, right: Space.sm },
-  body: { padding: Space.md, gap: 3 },
-  metaRow: { flexDirection: 'row', gap: Space.md, marginTop: 2 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
 });

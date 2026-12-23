@@ -1,5 +1,6 @@
 import * as Linking from 'expo-linking';
 import { Alert } from 'react-native';
+import { t } from '@/lib/i18n';
 
 /**
  * Hands off navigation to Google Maps.
@@ -20,7 +21,21 @@ export async function openDirections(
   try {
     await Linking.openURL(url);
   } catch {
-    Alert.alert('Could not open Google Maps', 'No app available to handle directions.');
+    Alert.alert(t('Could not open Google Maps'), t('No app available to handle directions.'));
+  }
+}
+
+/** Google knows the traffic and the buses. We only know a straight line. */
+export async function openTravelTime(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number }
+): Promise<void> {
+  try {
+    await Linking.openURL(
+      `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&travelmode=transit`
+    );
+  } catch {
+    Alert.alert(t('Could not open Google Maps'), t('No app available to handle directions.'));
   }
 }
 
@@ -29,6 +44,6 @@ export async function callOwner(phone: string): Promise<void> {
   try {
     await Linking.openURL(`tel:${phone}`);
   } catch {
-    Alert.alert('Could not start call', phone);
+    Alert.alert(t('Could not start call'), phone);
   }
 }

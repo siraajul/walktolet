@@ -2,19 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Linking, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Linking, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HangingSign } from '@/components/hanging-sign';
+import { ListingRow } from '@/components/listing-row';
 import { Bouncy } from '@/components/bouncy';
-import { ListingPhoto } from '@/components/listing-photo';
-import { Radius, Shadow, Space, Type, useTheme } from '@/constants/design';
+import { Button, Segmented } from '@/components/ui/kit';
+import { WalkRadar } from '@/components/walk-radar';
+import { Radius, Space, Type, useTheme } from '@/constants/design';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { openDirections } from '@/lib/directions';
-import {
-  type Listing,
-  distanceMeters,
-  formatDistance,
-  formatRentFull,
-} from '@/lib/listings';
+import { type Listing, distanceMeters, formatDistance } from '@/lib/listings';
+import { plural, t } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 
 /**
@@ -31,12 +31,17 @@ const WALK_METRES_PER_MIN = 70;
 type Ranked = Listing & { meters: number };
 type Status = 'loading' | 'ready' | 'denied' | 'disabled';
 
+function walkMinutes(meters: number): number {
+  return Math.max(1, Math.round(meters / WALK_METRES_PER_MIN));
+}
+
 export default function NearbyScreen() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  const tabBar = useTabBarSpace();
   const router = useRouter();
 
-  const { availableListings } = useStore();
+  const { matchingListings, loading, refresh } = useStore();
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [status, setStatus] = useState<Status>('loading');
   /** False once the system will no longer show the permission prompt. */
@@ -44,7 +49,11 @@ export default function NearbyScreen() {
   const [radius, setRadius] = useState<Radius_>(1000);
   const watcher = useRef<Location.LocationSubscription | null>(null);
 
-  const start = useCallback(async () => {
+  /**
+   * `ask` is only true from the button. Opening the tab checks quietly, so the
+   * explanation on screen is read before the system prompt covers it.
+   */
+  const start = useCallback(async (ask: boolean) => {
     setStatus('loading');
 
     if (!(await Location.hasServicesEnabledAsync())) {
@@ -52,7 +61,9 @@ export default function NearbyScreen() {
       return;
     }
 
-    const { status: permission, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+    const { status: permission, canAskAgain } = ask
+      ? await Location.requestForegroundPermissionsAsync()
+      : await Location.getForegroundPermissionsAsync();
     if (permission !== 'granted') {
       // Once Android records a permanent denial the request returns without
       // ever showing a prompt, so "Try again" becomes a button that silently
@@ -82,7 +93,7 @@ export default function NearbyScreen() {
   /** Track only while the tab is on screen — a background watch drains battery. */
   useFocusEffect(
     useCallback(() => {
-      start();
+      start(false);
       return () => {
         watcher.current?.remove();
         watcher.current = null;
@@ -93,199 +104,154 @@ export default function NearbyScreen() {
   const nearby = useMemo<Ranked[]>(() => {
     if (!coords) return [];
 
-    return availableListings.map((listing) => ({
-      ...listing,
-      meters: distanceMeters(coords.lat, coords.lng, listing.lat, listing.lng),
-    }))
+    return matchingListings
+      .map((listing) => ({
+        ...listing,
+        meters: distanceMeters(coords.lat, coords.lng, listing.lat, listing.lng),
+      }))
       .filter((listing) => listing.meters <= radius)
       .sort((a, b) => a.meters - b.meters);
-  }, [availableListings, coords, radius]);
+  }, [matchingListings, coords, radius]);
 
-  if (status === 'loading') {
-    return (
-      <View style={[styles.center, { backgroundColor: c.canvas }]}>
-        <ActivityIndicator color={c.brand} />
-        <Text style={[Type.body, { color: c.textMuted }]}>Finding your location…</Text>
-      </View>
-    );
-  }
+  if (status !== 'ready') {
+    const loadingFix = status === 'loading';
+    const askable = canAsk && status === 'denied';
 
-  if (status === 'denied' || status === 'disabled') {
     return (
-      <View style={[styles.center, { backgroundColor: c.canvas }]}>
-        <View style={[styles.emptyIcon, { backgroundColor: c.brandSoft }]}>
-          <Ionicons name="location-outline" size={30} color={c.brandStrong} />
+      <View style={[styles.gate, { backgroundColor: c.canvas, paddingTop: insets.top }]}>
+        <WalkRadar />
+        <View style={{ gap: Space.sm }}>
+          <Text style={[Type.display, styles.centered, { color: c.text }]}>
+            {loadingFix
+              ? t('Finding you…')
+              : status === 'disabled'
+                ? t('Location is off')
+                : t('See what’s a walk away')}
+          </Text>
+          <Text style={[Type.body, styles.centered, { color: c.textMuted }]}>
+            {loadingFix
+              ? t('This can take a few seconds between tall buildings.')
+              : status === 'disabled'
+                ? t('Turn on location services to list the flats around you.')
+                : t('Allow location to list flats by how many minutes away they are on foot.')}
+          </Text>
         </View>
-        <Text style={[Type.title, { color: c.text }]}>
-          {status === 'disabled' ? 'Location is turned off' : 'Location permission needed'}
-        </Text>
-        <Text style={[Type.body, styles.centerText, { color: c.textMuted }]}>
-          {status === 'disabled'
-            ? 'Turn on location services to see flats on the streets around you.'
-            : 'Nearby shows to-let flats within walking distance of where you stand.'}
-        </Text>
-        {canAsk && status !== 'disabled' ? (
-          <Bouncy onPress={start} haptic="medium" style={[styles.cta, { backgroundColor: c.brand }]}>
-            <Text style={[Type.label, { color: c.onBrand }]}>Allow location</Text>
-          </Bouncy>
-        ) : (
-          <Bouncy
-            onPress={() => Linking.openSettings()}
-            haptic="medium"
-            style={[styles.cta, { backgroundColor: c.brand }]}>
-            <Text style={[Type.label, { color: c.onBrand }]}>Open settings</Text>
-          </Bouncy>
+        {loadingFix ? null : (
+          <View style={{ gap: Space.xs }}>
+            <Button
+              label={askable ? t('Use my location') : t('Open settings')}
+              icon={askable ? 'locate' : 'settings'}
+              onPress={() => void (askable ? start(true) : Linking.openSettings())}
+            />
+            {/* Never a dead end: the map answers the same question without
+                needing to know where you are standing. */}
+            <Button label={t('Browse the map')} variant="plain" onPress={() => router.navigate('/(tabs)')} />
+          </View>
         )}
-
-        {/* Never a dead end: the map answers the same question without
-            needing to know where you are standing. */}
-        <Bouncy onPress={() => router.replace('/(tabs)')} haptic="none" style={styles.secondary}>
-          <Text style={[Type.label, { color: c.brandStrong }]}>Browse the map instead</Text>
-        </Bouncy>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <View style={{ paddingTop: insets.top + Space.md, paddingHorizontal: Space.xl }}>
-        <Text style={[Type.display, { color: c.text }]}>Around you</Text>
-        <Text style={[Type.body, { color: c.textMuted }]}>
-          {nearby.length} available within {formatDistance(radius)}
-        </Text>
-
-        <View style={styles.chips}>
-          {RADIUS_OPTIONS.map((option) => {
-            const active = option === radius;
-            return (
-              <Bouncy
-                key={option}
-                onPress={() => setRadius(option)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? c.brand : c.surface,
-                    borderColor: active ? c.brand : c.border,
-                  },
-                ]}>
-                <Text style={[Type.label, { color: active ? c.onBrand : c.text }]}>
-                  {formatDistance(option)}
-                </Text>
-              </Bouncy>
-            );
-          })}
-        </View>
-      </View>
-
-      <FlatList
-        data={nearby}
-        keyExtractor={(item) => item.id}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: Space.xl,
-          paddingTop: Space.lg,
-          paddingBottom: insets.bottom + 100,
-          gap: Space.md,
-        }}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <View style={[styles.emptyIcon, { backgroundColor: c.surfaceSunken }]}>
-              <Ionicons name="walk-outline" size={28} color={c.textMuted} />
-            </View>
-            <Text style={[Type.label, { color: c.text }]}>
-              Nothing within {formatDistance(radius)}
+    <FlatList
+      style={{ backgroundColor: c.canvas }}
+      data={nearby}
+      keyExtractor={(item) => item.id}
+      showsVerticalScrollIndicator={false}
+      refreshing={loading}
+      onRefresh={refresh}
+      progressViewOffset={insets.top}
+      contentContainerStyle={{
+        paddingHorizontal: Space.xl,
+        paddingTop: insets.top + Space.lg,
+        paddingBottom: tabBar + Space.xxl,
+        gap: Space.lg,
+      }}
+      ListHeaderComponent={
+        <View style={{ gap: Space.lg, paddingBottom: Space.sm }}>
+          <View>
+            <Text style={[Type.display, { color: c.text }]} accessibilityRole="header">
+              {nearby.length
+                ? plural(nearby.length, '{n} flat on foot', '{n} flats on foot')
+                : t('Around you')}
             </Text>
-            <Text style={[Type.caption, styles.centerText, { color: c.textMuted }]}>
-              Try a wider radius, or check the map for the whole city.
+            <Text style={[Type.body, { color: c.textMuted }]}>
+              {t('Up to {n} minutes’ walk, nearest first', { n: walkMinutes(radius) })}
             </Text>
           </View>
-        }
-        renderItem={({ item }) => (
+          <Segmented
+            value={radius}
+            onChange={setRadius}
+            options={RADIUS_OPTIONS.map((option) => ({ key: option, label: formatDistance(option) }))}
+          />
           <Bouncy
-            onPress={() => router.push(`/listing/${item.id}`)}
-            haptic="none"
-            style={[styles.row, Shadow.card, { backgroundColor: c.surface }]}>
-            <ListingPhoto listing={item} style={styles.thumb} iconSize={24} showArea={false} />
-
-            <View style={styles.rowMain}>
-              <Text style={[Type.price, { color: c.text }]}>{formatRentFull(item.rent)}</Text>
-              <Text style={[Type.label, { color: c.text }]} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text style={[Type.caption, { color: c.textMuted }]} numberOfLines={1}>
-                {item.area} · {item.beds} bed · {item.baths} bath
-              </Text>
-
-              <View style={[styles.walkChip, { backgroundColor: c.brandSoft }]}>
-                <Ionicons name="walk" size={13} color={c.brandStrong} />
-                <Text style={[Type.caption, { color: c.brandStrong }]}>
-                  {formatDistance(item.meters)} ·{' '}
-                  {Math.max(1, Math.round(item.meters / WALK_METRES_PER_MIN))} min
-                </Text>
-              </View>
+            onPress={() => router.push('/snap')}
+            scaleTo={0.985}
+            style={[styles.snap, { backgroundColor: c.brand }]}>
+            <Ionicons name="camera" size={22} color={c.onBrand} />
+            <View style={{ flex: 1 }}>
+              <Text style={[Type.label, { color: c.onBrand }]}>{t('See a sign on a gate?')}</Text>
+              <Text style={[Type.caption, { color: c.onBrand }]}>{t('Snap it, and it goes on the map')}</Text>
             </View>
-
+            <Ionicons name="chevron-forward" size={18} color={c.onBrand} />
+          </Bouncy>
+        </View>
+      }
+      ListEmptyComponent={
+        <View style={styles.empty}>
+          <HangingSign width={190} cord={48} tone="surface">
+            <Text style={[Type.title, { color: c.text }]}>{t('No signs here')}</Text>
+          </HangingSign>
+          <Text style={[Type.body, styles.centered, { color: c.textMuted }]}>
+            {t('Nothing you’re looking for within {distance}.', { distance: formatDistance(radius) })}
+          </Text>
+          <Button
+            label={t('Alert me about this spot')}
+            icon="notifications"
+            onPress={() => router.push(`/alerts?lat=${coords?.lat}&lng=${coords?.lng}`)}
+          />
+        </View>
+      }
+      renderItem={({ item }) => (
+        <ListingRow
+          listing={item}
+          onPress={() => router.push(`/listing/${item.id}`)}
+          note={
+            <View style={styles.walk}>
+              <Ionicons name="walk" size={16} color={c.text} />
+              <Text style={[Type.label, { color: c.text }]}>{t('{n} min', { n: walkMinutes(item.meters) })}</Text>
+              <Text style={[Type.caption, { color: c.textMuted }]}>{formatDistance(item.meters)}</Text>
+            </View>
+          }
+          trailing={
             <Bouncy
               onPress={() => openDirections(item.lat, item.lng)}
-              hitSlop={10}
+              accessibilityLabel={t('Walking directions to {title}', { title: item.title })}
               style={[styles.go, { backgroundColor: c.brand }]}>
-              <Ionicons name="navigate" size={17} color={c.onBrand} />
+              <Ionicons name="navigate" size={19} color={c.onBrand} />
             </Bouncy>
-          </Bouncy>
-        )}
-      />
-    </View>
+          }
+        />
+      )}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Space.sm, padding: Space.xl },
-  centerText: { textAlign: 'center' },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Space.sm,
-  },
-  secondary: { paddingVertical: Space.md, alignItems: 'center' },
-  cta: {
-    marginTop: Space.md,
-    paddingHorizontal: Space.xl,
-    paddingVertical: Space.md,
-    borderRadius: Radius.md,
-  },
-  chips: { flexDirection: 'row', gap: Space.sm, marginTop: Space.lg },
-  chip: {
-    paddingHorizontal: Space.lg,
-    paddingVertical: Space.sm,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  empty: { alignItems: 'center', paddingTop: Space.xxl, gap: Space.xs },
-  row: {
+  gate: { flex: 1, justifyContent: 'center', gap: Space.xl, padding: Space.xl, paddingBottom: 90 },
+  centered: { textAlign: 'center' },
+  empty: { alignItems: 'center', gap: Space.lg, paddingTop: Space.xl },
+  snap: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: Radius.lg,
-    padding: Space.md,
     gap: Space.md,
+    padding: Space.lg,
+    borderRadius: Radius.lg,
   },
-  thumb: { width: 76, height: 76, borderRadius: Radius.md },
-  rowMain: { flex: 1, gap: 2 },
-  walkChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.xs,
-    alignSelf: 'flex-start',
-    paddingHorizontal: Space.sm,
-    paddingVertical: 3,
-    borderRadius: Radius.pill,
-    marginTop: Space.xs,
-  },
+  walk: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   go: {
-    width: 40,
-    height: 40,
+    width: 46,
+    height: 46,
     borderRadius: Radius.pill,
     alignItems: 'center',
     justifyContent: 'center',

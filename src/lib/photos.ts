@@ -2,6 +2,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 import { supabase } from '@/lib/supabase';
+import { t } from '@/lib/i18n';
 
 /**
  * Picking, resizing and uploading a flat photo.
@@ -61,7 +62,7 @@ export async function addPhotoToListing(listingId: string): Promise<UploadResult
   try {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      return { ok: false, error: 'Photo access is off. Turn it on in Settings to add pictures.' };
+      return { ok: false, error: t('Photo access is off. Turn it on in Settings to add pictures.') };
     }
 
     const picked = await ImagePicker.launchImageLibraryAsync({
@@ -111,7 +112,7 @@ export async function addPhotoToListing(listingId: string): Promise<UploadResult
   } catch (failure) {
     return {
       ok: false,
-      error: failure instanceof Error ? failure.message : 'Could not upload the photo.',
+      error: failure instanceof Error ? failure.message : t('Could not upload the photo.'),
     };
   }
 }

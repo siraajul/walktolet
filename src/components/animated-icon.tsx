@@ -1,148 +1,83 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { useState } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
-import Animated, { Easing, Keyframe } from 'react-native-reanimated';
+import { StyleSheet, useColorScheme } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
-const DURATION = 600;
+import { SWING, Timing } from '@/constants/motion';
 
+/**
+ * Takes over from the native splash without a visible seam.
+ *
+ * Same colour, same mark, same size as the native one, so the only thing the
+ * eye sees is the board getting knocked and the app appearing behind it.
+ */
 export function AnimatedSplashOverlay() {
-  const [animate, setAnimate] = useState(false);
+  const dark = useColorScheme() === 'dark';
+  const reduced = useReducedMotion();
   const [visible, setVisible] = useState(true);
+  const angle = useSharedValue(0);
+  const gone = useSharedValue(0);
+
+  const mark = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${angle.get()}deg` }, { scale: 1 + gone.get() * 0.12 }],
+  }));
+  const overlay = useAnimatedStyle(() => ({ opacity: 1 - gone.get() }));
 
   if (!visible) return null;
 
-  const splashKeyframe = new Keyframe({
-    0: {
-      transform: [{ scale: 1 }],
-      opacity: 1,
-    },
-    20: {
-      opacity: 1,
-    },
-    70: {
-      opacity: 0,
-      easing: Easing.elastic(0.7),
-    },
-    100: {
-      opacity: 0,
-      transform: [{ scale: 1 }],
-      easing: Easing.elastic(0.7),
-    },
-  });
+  const leave = () => {
+    if (!reduced) {
+      angle.set(withSequence(withTiming(-9, Timing.quick), withSpring(0, SWING)));
+    }
+    gone.set(
+      withDelay(
+        reduced ? 0 : 420,
+        withTiming(1, Timing.base, (finished) => {
+          if (finished) scheduleOnRN(setVisible, false);
+        })
+      )
+    );
+  };
 
-  const image = <Image style={styles.image} source={require('@/assets/images/splash-icon.png')} />;
-
-  return animate ? (
-    <Animated.View
-      entering={splashKeyframe.duration(DURATION).withCallback((finished) => {
-        'worklet';
-        if (finished) {
-          scheduleOnRN(setVisible, false);
-        }
-      })}
-      style={styles.splashOverlay}>
-      {image}
-    </Animated.View>
-  ) : (
-    <View
-      onLayout={() => {
-        SplashScreen.hideAsync().finally(() => {
-          setAnimate(true);
-        });
-      }}
-      style={styles.splashOverlay}>
-      {image}
-    </View>
-  );
-}
-
-const keyframe = new Keyframe({
-  0: {
-    transform: [{ scale: INITIAL_SCALE_FACTOR }],
-  },
-  100: {
-    transform: [{ scale: 1 }],
-    easing: Easing.elastic(0.7),
-  },
-});
-
-const logoKeyframe = new Keyframe({
-  0: {
-    transform: [{ scale: 1.3 }],
-    opacity: 0,
-  },
-  40: {
-    transform: [{ scale: 1.3 }],
-    opacity: 0,
-    easing: Easing.elastic(0.7),
-  },
-  100: {
-    opacity: 1,
-    transform: [{ scale: 1 }],
-    easing: Easing.elastic(0.7),
-  },
-});
-
-const glowKeyframe = new Keyframe({
-  0: {
-    transform: [{ rotateZ: '0deg' }],
-  },
-  100: {
-    transform: [{ rotateZ: '7200deg' }],
-  },
-});
-
-export function AnimatedIcon() {
   return (
-    <View style={styles.iconContainer}>
-      <Animated.View entering={glowKeyframe.duration(60 * 1000 * 4)} style={styles.glow}>
-        <Image style={styles.glow} source={require('@/assets/images/logo-glow.png')} />
+    <Animated.View
+      pointerEvents="none"
+      onLayout={() => {
+        SplashScreen.hideAsync().finally(leave);
+      }}
+      style={[styles.overlay, { backgroundColor: dark ? '#12110D' : '#FFC91F' }, overlay]}>
+      <Animated.View style={[styles.mark, mark]}>
+        <Image
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          source={
+            dark
+              ? require('@/assets/images/splash-icon-dark.png')
+              : require('@/assets/images/splash-icon.png')
+          }
+        />
       </Animated.View>
-
-      <Animated.View entering={keyframe.duration(DURATION)} style={styles.background} />
-      <Animated.View style={styles.imageContainer} entering={logoKeyframe.duration(DURATION)}>
-        <Image style={styles.image} source={require('@/assets/images/splash-icon.png')} />
-      </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  imageContainer: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  glow: {
-    width: 201,
-    height: 201,
-    position: 'absolute',
-  },
-  iconContainer: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: 128,
-    height: 128,
-    zIndex: 100,
-  },
-  image: {
-    width: 76,
-    height: 71,
-  },
-  background: {
-    borderRadius: 40,
-    experimental_backgroundImage: `linear-gradient(180deg, #3C9FFE, #0274DF)`,
-    width: 128,
-    height: 128,
-    position: 'absolute',
-  },
-  splashOverlay: {
+  overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#208AEF',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,
   },
+  // Pivot sits on the nail, about a fifth of the way down the artwork.
+  mark: { width: 180, height: 180, transformOrigin: '50% 22%' },
 });

@@ -1,4 +1,5 @@
 import type { Listing } from '@/lib/listings';
+import { t } from '@/lib/i18n';
 
 /**
  * Validation for the listing form.
@@ -41,18 +42,18 @@ export function validateListing(draft: ListingDraft): ListingErrors {
   const baths = Number(draft.baths);
   const phone = digitsOf(draft.contact);
 
-  if (draft.title.trim().length < 4) errors.title = 'Give the flat a short title.';
-  if (draft.area.trim().length < 2) errors.area = 'Which area is it in?';
+  if (draft.title.trim().length < 4) errors.title = t('Give the flat a short title.');
+  if (draft.area.trim().length < 2) errors.area = t('Which area is it in?');
 
-  if (!rent) errors.rent = 'Enter the monthly rent.';
-  else if (rent < MIN_RENT) errors.rent = 'That looks too low — rent is in taka per month.';
-  else if (rent > MAX_RENT) errors.rent = 'That looks too high. Check the amount.';
+  if (!rent) errors.rent = t('Enter the monthly rent.');
+  else if (rent < MIN_RENT) errors.rent = t('That looks too low — rent is in taka per month.');
+  else if (rent > MAX_RENT) errors.rent = t('That looks too high. Check the amount.');
 
-  if (draft.size && (size < MIN_SIZE || size > MAX_SIZE)) errors.size = 'Size looks off.';
-  if (!beds || beds < 1 || beds > 20) errors.beds = 'Check';
-  if (!baths || baths < 1 || baths > 20) errors.baths = 'Check';
+  if (draft.size && (size < MIN_SIZE || size > MAX_SIZE)) errors.size = t('Size looks off.');
+  if (!beds || beds < 1 || beds > 20) errors.beds = t('Check');
+  if (!baths || baths < 1 || baths > 20) errors.baths = t('Check');
 
-  if (phone.length !== PHONE_DIGITS) errors.contact = 'Enter an 11-digit mobile number.';
+  if (phone.length !== PHONE_DIGITS) errors.contact = t('Enter an 11-digit mobile number.');
 
   return errors;
 }

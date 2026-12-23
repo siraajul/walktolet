@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.signreader'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.signreader"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // The bundled model, so the first sign can be read with no signal.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}
