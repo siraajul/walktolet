@@ -1,0 +1,40 @@
+# The two services behind the API, run by Kiri (https://runkiri.com).
+#
+#   npm run services          start both
+#   kiri compose down         stop them, keeping the data
+#   kiri compose down -v      stop them and forget the data
+#
+# Both listen on this machine only. Neither has a real password here, so never
+# run this file on a server.
+name: walktolet
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: walktolet
+      POSTGRES_PASSWORD: walktolet
+    ports: ['127.0.0.1:5434:5432']
+    volumes: ['postgres:/var/lib/postgresql/data']
+    healthcheck:
+      test: pg_isready -U walktolet
+      interval: 2s
+      retries: 30
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.2.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: -Xms384m -Xmx384m
+    mem_limit: 1g
+    ports: ['127.0.0.1:9201:9200']
+    volumes: ['elasticsearch:/usr/share/elasticsearch/data']
+    healthcheck:
+      test: curl -fs localhost:9200/_cluster/health || exit 1
+      interval: 3s
+      retries: 40
+
+volumes:
+  postgres:
+  elasticsearch:

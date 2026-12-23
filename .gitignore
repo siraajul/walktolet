@@ -7,6 +7,10 @@ node_modules/
 .expo/
 dist/
 web-build/
+
+# Next.js
+.next/
+next-env.d.ts
 expo-env.d.ts
 
 # Native
@@ -42,15 +46,15 @@ yarn-error.*
 example
 
 # generated native folders
-/ios
-/android
+apps/mobile/ios/
+apps/mobile/android/
 
 # Release signing — never commit. Losing release.keystore means you can never
 # ship an update to an app already installed from it.
-android/keystore.properties
-android/app/release.keystore
+apps/mobile/android/keystore.properties
+apps/mobile/android/app/release.keystore
 *.keystore
-!android/app/debug.keystore
+!apps/mobile/android/app/debug.keystore
 
 # Firebase service account used for CI uploads
 firebase-service-account.json
@@ -61,5 +65,5 @@ firebase-service-account.json
 agent/
 
 # build output of local native modules
-modules/*/android/build/
-modules/*/ios/build/
+apps/mobile/modules/*/android/build/
+apps/mobile/modules/*/ios/build/

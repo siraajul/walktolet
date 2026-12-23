@@ -1,0 +1,41 @@
+.page {
+  display: grid;
+  gap: 1.5rem;
+  padding: 1rem var(--edge) 4rem;
+}
+
+.list {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+}
+
+.list h1 {
+  font-size: clamp(1.9rem, 4vw, 2.75rem);
+  font-weight: 800;
+}
+
+.map {
+  block-size: min(26rem, 60svh);
+}
+
+/* On a wide screen the map stays put while the list scrolls past it. */
+@media (width >= 64rem) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-inline: clamp(1.25rem, 3vw, 2.5rem);
+  }
+
+  .map {
+    position: sticky;
+    inset-block-start: 4.75rem;
+    block-size: calc(100dvh - 6rem);
+  }
+}
+
+.nothing {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  padding-block: 2.5rem;
+}

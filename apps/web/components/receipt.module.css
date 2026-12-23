@@ -1,0 +1,56 @@
+.receipt {
+  --tooth: 10px;
+  padding: 1.75rem 1.75rem calc(1.75rem + var(--tooth));
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface);
+  color: var(--text);
+  /* Torn off along the bottom edge. */
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+    conic-gradient(from 135deg at top, #000 90deg, transparent 0) bottom / calc(2 * var(--tooth)) var(--tooth) repeat-x;
+}
+
+.title {
+  margin-block-end: 1rem;
+  font-size: 1.35rem;
+}
+
+.receipt dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.35rem;
+}
+
+.receipt dt {
+  color: var(--text-muted);
+}
+
+.receipt dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt dl > .total {
+  margin-block-start: 0.75rem;
+  padding-block-start: 1rem;
+  border-block-start: 2px dashed var(--border);
+}
+
+.total dt {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.receipt .total dd {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.note {
+  margin-block-start: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}

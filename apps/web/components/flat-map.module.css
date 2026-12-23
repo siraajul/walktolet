@@ -1,0 +1,40 @@
+.map {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--radius);
+  overflow: clip;
+  color: var(--ink);
+}
+
+/* A board on a post, planted on the gate. */
+.pin {
+  padding: 0.2rem 0.65rem;
+  margin-block-end: 9px;
+  border-radius: 0.6rem;
+  background: var(--board);
+  color: var(--on-board);
+  font-family: var(--font-latin), var(--font-bangla), sans-serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-decoration: none;
+  /* Keeps boards apart where flats share a street. */
+  box-shadow: 0 0 0 1.5px var(--canvas);
+}
+
+.pin::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 50%;
+  inline-size: 3px;
+  block-size: 9px;
+  translate: -50%;
+  background: var(--board);
+}
+
+.pin:is(:hover, :focus-visible) {
+  z-index: 1;
+  background: var(--sign);
+  color: var(--ink);
+}

@@ -1,0 +1,68 @@
+.header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  background: var(--canvas);
+}
+
+/* The home page opens on the painted board, header included. */
+.header:has(+ main [data-hero]) {
+  background: var(--sign);
+  color: var(--ink);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-block-size: 4.25rem;
+}
+
+.logo {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.links {
+  display: flex;
+  gap: clamp(1rem, 3vw, 2.25rem);
+  font-weight: 600;
+}
+
+.links a {
+  padding-block: 0.75rem;
+  text-decoration: none;
+}
+
+.links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+  text-decoration-thickness: 2px;
+}
+
+@media (width < 40rem) {
+  .extra {
+    display: none;
+  }
+}
+
+.footer {
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  padding-block: 2rem;
+}
+
+.foot strong {
+  color: var(--text);
+}

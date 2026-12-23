@@ -1,0 +1,91 @@
+.sign {
+  position: relative;
+  inline-size: fit-content;
+  transform-origin: 50% 7px;
+}
+
+.cords {
+  display: block;
+  inline-size: 100%;
+  block-size: clamp(3rem, 7vw, 5rem);
+  margin-block-end: -2px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.cords path {
+  vector-effect: non-scaling-stroke;
+}
+
+.nail {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: 50%;
+  inline-size: 12px;
+  aspect-ratio: 1;
+  translate: -50%;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.board {
+  padding: 0.35em 0.7em 0.3em;
+  border-radius: 1.25rem;
+  text-align: center;
+}
+
+.ink .board {
+  background: var(--ink);
+  color: var(--sign);
+}
+
+.brand .board {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.lettering {
+  display: grid;
+  font-size: clamp(3.25rem, 9vw, 7rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.lettering [lang='bn'] {
+  font-size: 0.44em;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sign {
+    animation: swing 2.6s cubic-bezier(0.3, 0, 0.3, 1) both;
+  }
+
+}
+
+/* A board knocked once and left to settle. */
+@keyframes swing {
+  0% {
+    rotate: 9deg;
+  }
+  22% {
+    rotate: -6deg;
+  }
+  44% {
+    rotate: 3.6deg;
+  }
+  64% {
+    rotate: -1.8deg;
+  }
+  82% {
+    rotate: 0.7deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}

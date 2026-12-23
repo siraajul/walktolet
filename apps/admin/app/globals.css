@@ -1,0 +1,702 @@
+/* Colours come from @walktolet/core, injected by the layout. */
+:root {
+  --ink: #16130c;
+  --sign: #ffc91f;
+  --edge: clamp(1rem, 4vw, 2.5rem);
+  accent-color: var(--brand-strong);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  min-block-size: 100dvh;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-latin), var(--font-bangla), system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+h1,
+h2 {
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+h1 {
+  font-size: 2rem;
+}
+
+h2 {
+  font-size: 1.3rem;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.wrap {
+  inline-size: min(100% - 2 * var(--edge), 76rem);
+  margin-inline: auto;
+}
+
+.unseen {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  inset: 0.5rem auto auto 0.5rem;
+  z-index: 10;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  background: var(--sign);
+  color: var(--ink);
+  translate: 0 -200%;
+}
+
+.skip:focus {
+  translate: 0;
+}
+
+/* The board across the top. Ink in both schemes, like the sign itself. */
+.bar {
+  background: var(--ink);
+  color: #fff;
+}
+
+.bar :focus-visible {
+  outline-color: var(--sign);
+}
+
+.bar .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.75rem;
+  padding-block: 0.6rem;
+}
+
+.logo {
+  font-size: 1.2rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.logo span,
+.door h1 span {
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.bar nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.bar nav a {
+  display: grid;
+  place-items: center;
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.75rem;
+  text-decoration: none;
+}
+
+.bar nav a[aria-current] {
+  background: var(--sign);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-inline-start: auto;
+  font-size: 0.9rem;
+}
+
+.who button {
+  min-block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+main.wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  padding-block: 2rem 4rem;
+}
+
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.lead {
+  color: var(--text-muted);
+}
+
+.card {
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--surface);
+}
+
+.empty {
+  padding: 2.5rem 1.25rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.empty h1 {
+  color: var(--text);
+}
+
+.empty > * + * {
+  margin-block-start: 0.75rem;
+}
+
+/* Tiles */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+
+.tile {
+  display: grid;
+  gap: 0.15rem;
+  padding: 1.1rem 1.25rem 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.tile:hover span {
+  text-decoration: underline;
+}
+
+.tile strong {
+  font-size: 2.75rem;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.tile small {
+  color: var(--text-muted);
+}
+
+.tile.loud {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.tile.loud small {
+  color: inherit;
+}
+
+/* Buttons */
+.button,
+.small {
+  border: 0;
+  cursor: pointer;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.button {
+  min-block-size: 2.75rem;
+  padding-inline: 1.25rem;
+  border-radius: 0.85rem;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.button.quiet {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.button.danger {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.small {
+  position: relative;
+  min-block-size: 2.25rem;
+  padding-inline: 0.8rem;
+  border-radius: 0.7rem;
+  background: var(--surface-sunken);
+  font-size: 0.9rem;
+}
+
+.small:hover {
+  background: var(--border);
+}
+
+.small.danger {
+  background: none;
+  color: var(--danger);
+}
+
+.small.danger:hover {
+  background: var(--danger-soft);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Above the table: which flats, and a search */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.views a {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.9rem;
+  border-radius: 0.85rem;
+  text-decoration: none;
+}
+
+.views a[aria-current] {
+  background: var(--board);
+  color: var(--on-board);
+}
+
+.views b {
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.search {
+  display: flex;
+  flex: 0 1 26rem;
+  gap: 0.5rem;
+}
+
+input:not([type='hidden']) {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  padding-inline: 0.9rem;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 0.85rem;
+  background: var(--surface);
+}
+
+.pages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.outcome {
+  padding: 0.7rem 1.1rem;
+  border-radius: 0.85rem;
+  background: var(--good-soft);
+}
+
+.outcome.bad {
+  background: var(--danger-soft);
+}
+
+.outcome:empty {
+  position: absolute;
+  padding: 0;
+}
+
+input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* Tables */
+.scroller {
+  overflow: auto;
+  container-type: inline-size;
+  max-inline-size: 100%;
+  max-block-size: 80dvh;
+  border-radius: 1.25rem;
+  background: var(--surface);
+}
+
+.flats,
+.owners {
+  --label-2: 'Rent';
+  --label-3: 'Owner';
+  --label-4: 'Confirmed';
+  --label-5: 'Status';
+  --label-6: 'Change';
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.owners {
+  --label-2: 'Phone';
+  --label-3: 'On the map';
+  --label-4: 'To ring about';
+  --label-5: 'Rented';
+  --label-6: 'Joined';
+}
+
+:is(.flats, .owners) :is(th, td) {
+  padding: 0.75rem 1rem;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+:is(.flats, .owners) tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+:is(.flats, .owners) thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+:is(.flats, .owners) thead th {
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+:is(.flats, .owners) tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--surface);
+  font-weight: 700;
+}
+
+tbody th small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.flats td:nth-child(-n + 5),
+.owners td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.flats td a {
+  display: block;
+  color: var(--text-muted);
+}
+
+.flats td .buttons {
+  flex-wrap: nowrap;
+}
+
+.state {
+  display: inline-block;
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  font-size: 0.9rem;
+}
+
+.state.open {
+  background: var(--good-soft);
+}
+
+.state.call {
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 700;
+}
+
+/* As cards the table is long and narrow, so the page does the scrolling. */
+@media (width < 640px) {
+  .scroller {
+    max-block-size: none;
+  }
+}
+
+@container (width < 600px) {
+  :is(.flats, .owners),
+  :is(.flats, .owners) :is(tbody, tr, th, td) {
+    display: block;
+  }
+
+  :is(.flats, .owners) thead {
+    display: none;
+  }
+
+  :is(.flats, .owners) tbody tr {
+    padding-block: 0.9rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  :is(.flats, .owners) tbody tr:last-child {
+    border-block-end: 0;
+  }
+
+  :is(.flats, .owners) tbody :is(th, td) {
+    padding: 0.2rem 1rem;
+    border: 0;
+  }
+
+  :is(.flats, .owners) tbody th {
+    inset-block-start: 0;
+    z-index: 1;
+    font-size: 1.1rem;
+  }
+
+  tbody td::before {
+    color: var(--text-muted);
+  }
+
+  tbody td:nth-child(2)::before {
+    content: var(--label-2) ': ';
+  }
+
+  tbody td:nth-child(3)::before {
+    content: var(--label-3) ': ';
+  }
+
+  tbody td:nth-child(4)::before {
+    content: var(--label-4) ': ';
+  }
+
+  tbody td:nth-child(5)::before {
+    content: var(--label-5) ': ';
+  }
+
+  .owners td:nth-child(6)::before {
+    content: var(--label-6) ': ';
+  }
+
+  .flats td a {
+    display: inline;
+  }
+
+  .flats td .buttons {
+    padding-block-start: 0.5rem;
+  }
+
+  .small {
+    min-block-size: 2.75rem;
+    padding-inline: 1rem;
+  }
+}
+
+/* Flats by area: every number is printed, the bars show the shape. */
+.areas {
+  inline-size: 100%;
+  border-spacing: 0;
+}
+
+.areas :is(th, td) {
+  padding: 0.35rem 0;
+  text-align: start;
+  font-weight: 500;
+}
+
+.areas thead :is(th, td) {
+  padding-block-end: 0.6rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.areas :is(th, td):nth-child(2) {
+  inline-size: 55%;
+  padding-inline: 1rem;
+}
+
+.areas :is(th, td):nth-child(n + 3) {
+  padding-inline-start: 1rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width < 34rem) {
+  /* No room for a shape that says anything. The numbers do. */
+  .areas :is(th, td):nth-child(2) {
+    display: none;
+  }
+}
+
+.stack {
+  display: flex;
+  gap: 2px;
+}
+
+.stack i {
+  flex-basis: 0;
+  block-size: 1rem;
+}
+
+.stack i:last-child {
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+
+.key {
+  display: inline-block;
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  border-radius: 2px;
+}
+
+i.fresh {
+  background: var(--text);
+}
+
+i.stale {
+  background: var(--danger);
+}
+
+.record {
+  padding-block: 0.5rem;
+  list-style: none;
+}
+
+.record li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  padding-block: 0.7rem;
+}
+
+.record li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.record time {
+  color: var(--text-muted);
+}
+
+/* Asking first */
+dialog {
+  inline-size: min(100% - 2rem, 27rem);
+  margin: auto;
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog[open] {
+  display: grid;
+  gap: 0.75rem;
+}
+
+dialog h1 {
+  font-size: 1.4rem;
+}
+
+dialog .buttons {
+  justify-content: end;
+  margin-block-start: 0.5rem;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 0.55);
+}
+
+/* Signing in */
+.door {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: 1rem;
+  background: var(--sign);
+}
+
+.door .card {
+  inline-size: min(100%, 24rem);
+  padding: 1.75rem;
+}
+
+.door h1 {
+  margin-block-end: 1.25rem;
+  font-size: 1.6rem;
+}
+
+.door form,
+.door label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.door form {
+  gap: 1rem;
+}
+
+.door [role='alert'] {
+  color: var(--danger);
+}
+
+.door [role='alert']:empty {
+  display: none;
+}

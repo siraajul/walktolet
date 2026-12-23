@@ -1,0 +1,73 @@
+.controls {
+  display: grid;
+  gap: 1.75rem;
+  max-inline-size: 30rem;
+}
+
+.rent {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  font-weight: 700;
+}
+
+.rent output {
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rent input {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  block-size: 2.75rem;
+  accent-color: #16130c;
+  cursor: grab;
+}
+
+.months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.months legend {
+  padding: 0;
+  margin-block-end: 0.6rem;
+  font-weight: 700;
+}
+
+.months label {
+  position: relative;
+  cursor: pointer;
+}
+
+.months input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.months span {
+  display: grid;
+  place-items: center;
+  min-block-size: 2.75rem;
+  padding-inline: 1.2rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.6rem;
+  font-weight: 700;
+}
+
+.months :checked + span {
+  background: var(--ink);
+  color: #fff;
+}
+
+.months :focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}

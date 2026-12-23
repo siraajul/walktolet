@@ -1,0 +1,155 @@
+.page {
+  display: grid;
+  gap: 1.5rem clamp(2rem, 5vw, 4rem);
+  padding-block: 0.5rem 5rem;
+}
+
+.back {
+  justify-self: start;
+  font-weight: 700;
+  text-underline-offset: 0.3em;
+}
+
+.photo {
+  aspect-ratio: 4 / 3;
+  overflow: clip;
+  border-radius: var(--radius);
+}
+
+.photo > * {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.main {
+  display: grid;
+  gap: 2rem;
+  align-content: start;
+}
+
+.head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.rent {
+  font-size: clamp(2.5rem, 6vw, 3.5rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.rent span {
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.head h1 {
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.tags {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-block-start: 0.4rem;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  padding-block: 1.1rem;
+  border-block: 1px solid var(--border);
+  font-weight: 700;
+}
+
+.title,
+.fair h2 {
+  font-size: 1.35rem;
+}
+
+.fair {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.fair [data-verdict='below'] {
+  color: var(--good);
+}
+
+.fair [data-verdict='above'] {
+  color: var(--danger);
+}
+
+.map {
+  block-size: 20rem;
+  margin-block-start: 0.9rem;
+}
+
+.side {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+}
+
+.more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.fresh {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.stale {
+  color: var(--text-muted);
+}
+
+@media (width < 56rem) {
+  /* Calling is the point of the page, so it comes before the map. */
+  .main {
+    display: contents;
+  }
+
+  .side {
+    order: 1;
+  }
+
+  .main > section:last-child {
+    order: 2;
+  }
+}
+
+@media (width >= 56rem) {
+  .page {
+    grid-template-columns: minmax(0, 1.5fr) minmax(20rem, 1fr);
+  }
+
+  .back {
+    grid-column: 1 / -1;
+  }
+
+  .photo {
+    aspect-ratio: 10 / 7;
+  }
+
+  .side {
+    position: sticky;
+    inset-block-start: 5.5rem;
+  }
+}
+
+.down {
+  display: grid;
+  gap: 0.75rem;
+  padding-block: var(--section);
+}
