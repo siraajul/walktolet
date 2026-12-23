@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -10,11 +11,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bouncy } from '@/components/bouncy';
 import { BudgetSlider } from '@/components/budget-slider';
 import { HangingSign, SignLettering } from '@/components/hanging-sign';
-import { STREET_HEIGHT, StreetScene } from '@/components/street-scene';
-import { Button, type IconName, StepProgress } from '@/components/ui/kit';
+import { PaintedStreet } from '@/components/painted-street';
+import { Button, StepProgress } from '@/components/ui/kit';
 import { WalkRadar } from '@/components/walk-radar';
 import { Radius, Space, Type, useTheme } from '@/constants/design';
 import { Timing } from '@/constants/motion';
+import { AREA_ART } from '@/lib/area-art';
 import { AREAS } from '@/lib/areas';
 import { formatBudget, matchesFilters } from '@/lib/filters';
 import type { Listing } from '@/lib/listings';
@@ -115,9 +117,9 @@ function Welcome({
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const street = (STREET_HEIGHT * width) / 390;
-  const board = Math.min(246, width * 0.62);
   const compact = height < 740;
+  // Smaller on a small phone, so it hangs in the sky and not over the rickshaw.
+  const board = Math.min(246, width * (compact ? 0.44 : 0.62));
   const { language, choose } = useLanguage();
 
   return (
@@ -137,13 +139,11 @@ function Welcome({
 
       <View style={styles.scene}>
         <View style={styles.signs}>
-          <HangingSign width={board} cord={compact ? 40 : 64} delay={350} swing={11} colors={{ board: INK, cord: INK }}>
+          <HangingSign width={board} cord={compact ? 28 : 64} delay={350} swing={11} colors={{ board: INK, cord: INK }}>
             <SignLettering size={board * 0.21} color={SIGN} />
           </HangingSign>
         </View>
-        <View style={[styles.street, { height: street }]}>
-          <StreetScene width={width} />
-        </View>
+        <PaintedStreet width={width} />
       </View>
 
       <View style={[styles.panel, { paddingBottom: insets.bottom + Space.lg }]}>
@@ -193,6 +193,7 @@ function Question({
 }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { filters, setFilters, availableListings, matchingListings } = useStore();
   const [asking, setAsking] = useState(false);
   const Enter = forward ? FadeInRight : FadeInLeft;
@@ -242,7 +243,11 @@ function Question({
           ) : null}
 
           {step === 'budget' ? (
-            <View style={{ gap: Space.xl, paddingTop: Space.xl }}>
+            <View style={{ gap: Space.xl }}>
+              {/* A small phone needs the room for the slider. */}
+              {height >= 740 ? (
+                <Image source={SUMS} style={[styles.sums, { height: height * 0.26 }]} contentPosition="top" accessible={false} />
+              ) : null}
               <Text style={[Type.hero, styles.budget, { color: c.text }]}>
                 {formatBudget(filters.maxRent)}
               </Text>
@@ -293,10 +298,12 @@ function Question({
   );
 }
 
-const WHO: { key: Listing['tenantType']; title: string; body: string; icon: IconName }[] = [
-  { key: 'family', title: msg('A family'), body: msg('Including couples'), icon: 'home' },
-  { key: 'bachelor', title: msg('Bachelors'), body: msg('On your own, sharing, or a mess seat'), icon: 'people' },
-  { key: 'any', title: msg('Show me everything'), body: msg('I’ll sort it out with the owner'), icon: 'albums' },
+const SUMS = require('@/assets/art/sums.webp');
+
+const WHO: { key: Listing['tenantType']; title: string; body: string; art: number }[] = [
+  { key: 'family', title: msg('A family'), body: msg('Including couples'), art: require('@/assets/art/family.webp') },
+  { key: 'bachelor', title: msg('Bachelors'), body: msg('On your own, sharing, or a mess seat'), art: require('@/assets/art/bachelor.webp') },
+  { key: 'any', title: msg('Show me everything'), body: msg('I’ll sort it out with the owner'), art: require('@/assets/art/anywhere.webp') },
 ];
 
 function WhoChoice({
@@ -326,8 +333,8 @@ function WhoChoice({
                 borderColor: active ? c.brand : c.border,
               },
             ]}>
-            <Ionicons name={option.icon} size={26} color={active ? c.onBrand : c.text} />
-            <View style={{ flex: 1 }}>
+            <Image source={option.art} style={styles.whoArt} accessible={false} />
+            <View style={{ flex: 1, paddingVertical: Space.lg }}>
               <Text style={[Type.title, { color: active ? c.onBrand : c.text }]}>{t(option.title)}</Text>
               <Text style={[Type.caption, { color: active ? c.onBrand : c.textMuted }]}>
                 {t(option.body)}
@@ -365,12 +372,15 @@ function AreaChoice({ value, onChange }: { value: string | null; onChange: (next
                 borderColor: active ? c.brand : c.border,
               },
             ]}>
-            <Text style={[Type.label, { color: active ? c.onBrand : c.text }]} numberOfLines={1}>
-              {getLanguage() === 'bn' ? option.bangla : option.name}
-            </Text>
-            <Text style={[styles.bangla, { color: active ? c.onBrand : c.textMuted }]} numberOfLines={1}>
-              {getLanguage() === 'bn' ? option.name : option.bangla}
-            </Text>
+            <Image source={AREA_ART[option.name]} style={styles.areaArt} accessible={false} />
+            <View style={styles.areaName}>
+              <Text style={[Type.label, { color: active ? c.onBrand : c.text }]} numberOfLines={1}>
+                {getLanguage() === 'bn' ? option.bangla : option.name}
+              </Text>
+              <Text style={[styles.bangla, { color: active ? c.onBrand : c.textMuted }]} numberOfLines={1}>
+                {getLanguage() === 'bn' ? option.name : option.bangla}
+              </Text>
+            </View>
           </Bouncy>
         );
       })}
@@ -393,7 +403,6 @@ const styles = StyleSheet.create({
   language: { borderWidth: 1.5, borderColor: INK, borderRadius: Radius.pill, paddingHorizontal: Space.md, paddingVertical: 3 },
   scene: { flex: 1, justifyContent: 'flex-end', overflow: 'hidden' },
   signs: { ...StyleSheet.absoluteFill, alignItems: 'center', paddingTop: Space.xl, zIndex: 1 },
-  street: { justifyContent: 'flex-end', marginBottom: -1 },
   panel: { backgroundColor: INK, paddingHorizontal: Space.xl, paddingTop: Space.xl, gap: Space.md },
   letButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center' },
 
@@ -408,18 +417,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.lg,
-    padding: Space.lg,
+    paddingRight: Space.lg,
     borderRadius: Radius.lg,
     borderWidth: 1.5,
+    overflow: 'hidden',
   },
+  // Stretches with the words beside it, which grow with the reader's text size.
+  whoArt: { width: 104, minHeight: 98, alignSelf: 'stretch' },
+  sums: { borderRadius: Radius.lg },
   areas: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.sm },
   area: {
     flexBasis: '47%',
     flexGrow: 1,
-    paddingHorizontal: Space.lg,
-    paddingVertical: Space.md,
     borderRadius: Radius.md,
     borderWidth: 1.5,
+    overflow: 'hidden',
   },
+  areaArt: { width: '100%', aspectRatio: 16 / 10 },
+  areaName: { paddingHorizontal: Space.md, paddingVertical: Space.sm },
   bangla: { fontFamily: 'HindSiliguri_700Bold', fontSize: 13, lineHeight: 21 },
 });

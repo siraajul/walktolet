@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -15,14 +15,17 @@ import Animated, {
 
 import { Radius, Type, useTheme } from '@/constants/design';
 import { Spring } from '@/constants/motion';
+import { t } from '@/lib/i18n';
+
+const WALKER = require('@/assets/art/walker.webp');
 
 const SIZE = 280;
 const RINGS = [0, 1 / 3, 2 / 3];
 const BOARDS = [
-  { x: 34, y: 52, label: '4 min', delay: 350 },
-  { x: 196, y: 38, label: '7 min', delay: 550 },
-  { x: 208, y: 182, label: '9 min', delay: 750 },
-  { x: 18, y: 196, label: '12 min', delay: 950 },
+  { x: 34, y: 52, minutes: 4, delay: 350 },
+  { x: 196, y: 38, minutes: 7, delay: 550 },
+  { x: 208, y: 182, minutes: 9, delay: 750 },
+  { x: 18, y: 196, minutes: 12, delay: 950 },
 ];
 
 /** You in the middle, flats turning up around you at walking distance. */
@@ -41,13 +44,13 @@ export function WalkRadar() {
       {RINGS.map((offset) => (
         <Ring key={offset} offset={offset} phase={phase} color={c.brand} />
       ))}
-      <View style={[styles.you, { backgroundColor: c.board }]}>
-        <Ionicons name="walk" size={36} color={c.onBoard} />
+      <View style={[styles.you, { borderColor: c.board }]}>
+        <Image source={WALKER} style={styles.walker} />
       </View>
       {BOARDS.map((board) => (
-        <Pop key={board.label} x={board.x} y={board.y} delay={board.delay}>
+        <Pop key={board.minutes} x={board.x} y={board.y} delay={board.delay}>
           <View style={[styles.board, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <Text style={[Type.label, { color: c.text }]}>{board.label}</Text>
+            <Text style={[Type.label, { color: c.text }]}>{t('{n} min', { n: board.minutes })}</Text>
           </View>
         </Pop>
       ))}
@@ -57,8 +60,8 @@ export function WalkRadar() {
 
 function Ring({ offset, phase, color }: { offset: number; phase: SharedValue<number>; color: string }) {
   const animated = useAnimatedStyle(() => {
-    const t = (phase.get() + offset) % 1;
-    return { opacity: (1 - t) * 0.55, transform: [{ scale: 0.25 + t * 0.75 }] };
+    const spread = (phase.get() + offset) % 1;
+    return { opacity: (1 - spread) * 0.55, transform: [{ scale: 0.25 + spread * 0.75 }] };
   });
   return <Animated.View style={[styles.ring, { backgroundColor: color }, animated]} />;
 }
@@ -81,6 +84,7 @@ function Pop({ x, y, delay, children }: { x: number; y: number; delay: number; c
 const styles = StyleSheet.create({
   wrap: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   ring: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: Radius.pill },
-  you: { width: 76, height: 76, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center' },
+  you: { width: 108, height: 108, borderRadius: Radius.pill, borderWidth: 3, overflow: 'hidden' },
+  walker: { flex: 1 },
   board: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: Radius.sm, borderWidth: 1 },
 });

@@ -11,8 +11,8 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts?(x)'],
   moduleNameMapper: {
-    '^@/(.*)$': '<rootDir>/src/$1',
     '^@/assets/(.*)$': '<rootDir>/assets/$1',
+    '^@/(.*)$': '<rootDir>/src/$1',
   },
   collectCoverageFrom: ['src/lib/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}'],
   // Expo and React Native ship untranspiled ESM; everything else stays ignored
